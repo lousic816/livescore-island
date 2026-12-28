@@ -460,6 +460,7 @@ class FloatingScoreService : Service() {
         item.eventType = type
         val token = ++item.eventToken
         val root = item.view ?: run { item.eventRunning = false; return }
+        val wasExpanded = item.expanded
         item.expanded = true
         val originalHome = item.homeScore
         val originalAway = item.awayScore
@@ -511,6 +512,7 @@ class FloatingScoreService : Service() {
             if (index >= stages.size) {
                 item.eventBanner = null
                 item.eventRunning = false
+                item.expanded = wasExpanded
                 root.animate().cancel()
                 root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260L).withEndAction {
                     root.background = popupBackground()
