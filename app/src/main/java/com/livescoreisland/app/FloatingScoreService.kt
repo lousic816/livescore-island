@@ -147,6 +147,9 @@ class FloatingScoreService : Service() {
         root.animate().alpha(1f).scaleX(1f).scaleY(1f)
             .setDuration(320).setInterpolator(DecelerateInterpolator()).start()
         refresh()
+        if (statusCategory(status) == "FULL") {
+            root.post { showFullTimeCelebration() }
+        }
     }
 
     private fun logo(url: String): ImageView = ImageView(this).apply {
@@ -207,8 +210,34 @@ class FloatingScoreService : Service() {
         val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
             status.contains("1ST", true) || status.contains("2ND", true) ||
             status.contains("'", true) || status.matches(Regex(".*\\d+.*"))
-        val minute = Regex("\\d+").find(status)?.value?.let { it + "′" }
-            ?: if (live) "LIVE" else status.take(8).uppercase()
+        val addedTime = Regex("(\\d{1,2})\\s*['′]?\\s*\\+\\s*(\\d{1,2})").find(status)
+        val minute = when {
+            addedTime != null -> "${addedTime.groupValues[1]}+${addedTime.groupValues[2]}′"
+            Regex("\\d{1,2}\\s*['′]").containsMatchIn(status) ->
+                Regex("\\d{1,2}").find(status)?.value?.plus("′") ?: status.take(8).uppercase()
+            else -> Regex("\\d+").find(status)?.value?.let { it + "′" }
+                ?: if (live) "LIVE" else status.take(8).uppercase()
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val statusLabel = text(if (statusCategory(status) == "FULL") "FULL TIME" else "LIVE SCORE", 7f, true).apply {
+            setTextColor(if (statusCategory(status) == "FULL") Color.rgb(105, 220, 165) else Color.rgb(145, 175, 210))
+        }
+        topRow.addView(statusLabel, LinearLayout.LayoutParams(0, dp(18), 1f))
+        val close = text("×", 17f, true).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(55, 75, 98), 7)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Close floating scoreboard"
+            setOnClickListener { stopSelf() }
+        }
+        topRow.addView(close, LinearLayout.LayoutParams(dp(22), dp(20)))
+        root.addView(topRow)
+
         val scoreRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -287,6 +316,22 @@ class FloatingScoreService : Service() {
         val pulse = ObjectAnimator.ofFloat(root, View.ELEVATION, dp(8).toFloat(), dp(18).toFloat(), dp(8).toFloat())
         pulse.duration = 650
         pulse.start()
+    }
+
+    private fun showFullTimeCelebration() {
+        val root = panel ?: return
+        showMoment("FULL-TIME  ✓", Color.rgb(25, 145, 95))
+        root.animate().cancel()
+        root.scaleX = 1f
+        root.scaleY = 1f
+        root.animate().scaleX(1.10f).scaleY(1.10f).setDuration(240)
+            .setInterpolator(OvershootInterpolator()).withEndAction {
+                root.animate().scaleX(1f).scaleY(1f).setDuration(320)
+                    .setInterpolator(DecelerateInterpolator()).start()
+            }.start()
+        val flash = ObjectAnimator.ofFloat(root, View.ALPHA, 1f, 0.72f, 1f, 0.82f, 1f)
+        flash.duration = 700
+        flash.start()
     }
 
     private fun statusCategory(value: String): String {
@@ -375,7 +420,7 @@ class FloatingScoreService : Service() {
                             refresh()
                             when (newCategory) {
                                 "HALF" -> showMoment("HALF-TIME", Color.rgb(45, 100, 180))
-                                "FULL" -> showMoment("FULL-TIME", Color.rgb(25, 125, 90))
+                                "FULL" -> showFullTimeCelebration()
                                 "LIVE" -> if (oldCategory == "PRE") showMoment("KICK-OFF!", Color.rgb(25, 125, 90))
                             }
                         } else {
