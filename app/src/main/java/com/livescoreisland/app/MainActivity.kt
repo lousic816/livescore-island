@@ -90,110 +90,234 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome() {
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.rgb(7, 13, 24)) }
-        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(18)) }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(5, 12, 23))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(12), dp(15), dp(18))
+        }
 
-        // Football-first dashboard with a compact live rail and matchday controls.
-        val masthead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        brand.addView(label("PITCHSIDE  •  FOOTBALL INTELLIGENCE", 9f, Color.rgb(99, 174, 255), true))
-        brand.addView(label("Matchday", 30f, white, true))
-        brand.addView(label("Live scores. Real match detail.", 11f, muted, false))
-        masthead.addView(brand)
+        // Lousic's own match-centre identity with a familiar, information-dense football layout.
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val identity = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        identity.addView(label("LOUSIC  /  FOOTBALL", 9f, Color.rgb(92, 170, 255), true))
+        identity.addView(label("Livescore", 27f, white, true))
+        top.addView(identity)
+        val liveCount = label("● LIVE", 10f, Color.rgb(62, 224, 157), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+            background = rounded(Color.rgb(12, 48, 48), 18)
+        }
+        top.addView(liveCount)
         refreshButton = label("↻", 22f, white, true).apply {
-            gravity = Gravity.CENTER; background = rounded(Color.rgb(22, 55, 91), 13)
-            setPadding(dp(14), dp(9), dp(14), dp(9)); setOnClickListener { loadMatches() }
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(19, 37, 59), 13)
+            setPadding(dp(13), dp(8), dp(13), dp(8))
+            setOnClickListener { loadMatches() }
         }
-        masthead.addView(refreshButton)
-        val compButton = label("☷", 21f, white, true).apply {
-            gravity = Gravity.CENTER; background = rounded(Color.rgb(17, 31, 49), 13)
-            setPadding(dp(14), dp(9), dp(14), dp(9)); setOnClickListener { showCompetitions() }
-        }
-        val compLp = LinearLayout.LayoutParams(-2, -2); compLp.leftMargin = dp(7); masthead.addView(compButton, compLp)
-        content.addView(masthead); content.addView(space(15))
+        val refreshLp = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) }
+        top.addView(refreshButton, refreshLp)
+        content.addView(top)
+        content.addView(space(15))
 
-        val liveRail = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.rgb(13, 43, 72), 15); setPadding(dp(14), dp(13), dp(14), dp(13))
-            elevation = dp(3).toFloat()
+        val livePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = rounded(Color.rgb(11, 39, 65), 13)
         }
-        liveRail.addView(label("●", 12f, Color.rgb(57, 226, 153), true))
-        val liveInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setPadding(dp(8), 0, 0, 0) }
-        liveInfo.addView(label("LIVE CENTRE", 9f, Color.rgb(123, 190, 255), true))
-        statusText = label("Connecting to match data…", 11f, Color.rgb(222, 233, 246), false)
-        liveInfo.addView(statusText); liveRail.addView(liveInfo)
-        content.addView(liveRail); content.addView(space(14))
-
-        val dayHeading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        dayHeading.addView(label("WORLDWIDE MATCHDAY", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-        dayHeading.addView(label("LIVE SCORES & RESULTS", 8f, Color.rgb(107, 132, 158), true))
-        content.addView(dayHeading); content.addView(space(12))
-        content.addView(label("FOLLOW THE ACTION", 9f, Color.rgb(90, 160, 245), true)); content.addView(space(7))
+        val liveDot = label("●", 13f, Color.rgb(60, 224, 153), true)
+        livePanel.addView(liveDot)
+        val liveInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setPadding(dp(9), 0, 0, 0)
+        }
+        liveInfo.addView(label("MATCH CENTRE", 9f, Color.rgb(125, 190, 255), true))
+        statusText = label("Connecting to live football data…", 11f, Color.rgb(225, 235, 247), false)
+        liveInfo.addView(statusText)
+        livePanel.addView(liveInfo)
+        val compButton = label("LEAGUES  ›", 9f, white, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = rounded(Color.rgb(28, 82, 139), 9)
+            setOnClickListener { showCompetitions() }
+        }
+        livePanel.addView(compButton)
+        content.addView(livePanel)
+        content.addView(space(17))
 
         val searchBox = EditText(this).apply {
-            hint = "Search teams or competitions"; setSingleLine(true); textSize = 13f
-            setTextColor(white); setHintTextColor(muted); setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = rounded(Color.rgb(15, 27, 43), 12)
+            hint = "Search teams, matches or leagues"
+            setSingleLine(true)
+            textSize = 13f
+            setTextColor(white)
+            setHintTextColor(Color.rgb(128, 150, 174))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(Color.rgb(15, 29, 47), 11)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { searchQuery = s?.toString()?.trim().orEmpty(); renderMatches() }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderMatches()
+                }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(46))); content.addView(space(12))
+        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(46)))
+        content.addView(space(16))
 
-        val filterScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val filterHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        filterHeading.addView(label("MATCHES", 12f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        filterHeading.addView(label("ALL COMPETITIONS", 8f, Color.rgb(119, 150, 181), true))
+        content.addView(filterHeading)
+        content.addView(space(9))
+
+        val filterScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "FAVOURITES").forEach { f ->
+        val filterViews = mutableMapOf<String, TextView>()
+        listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "FAVOURITES").forEach { filter ->
             val chip = TextView(this).apply {
-                text = f; textSize = 9f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-                setPadding(dp(13), dp(9), dp(13), dp(9))
-                setTextColor(if (activeFilter == f) white else Color.rgb(157, 176, 198))
-                background = rounded(if (activeFilter == f) Color.rgb(31, 105, 185) else Color.rgb(15, 27, 43), 18)
+                text = if (filter == "ALL") "All" else filter.lowercase().replaceFirstChar { it.uppercase() }
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(dp(15), dp(9), dp(15), dp(9))
+                setTextColor(if (activeFilter == filter) white else Color.rgb(155, 174, 197))
+                background = rounded(
+                    if (activeFilter == filter) Color.rgb(32, 111, 196) else Color.rgb(16, 29, 46), 18
+                )
                 setOnClickListener {
-                    activeFilter = f
-                    for (i in 0 until filterRow.childCount) {
-                        val v = filterRow.getChildAt(i) as TextView; val active = v.text == f
-                        v.background = rounded(if (active) Color.rgb(31, 105, 185) else Color.rgb(15, 27, 43), 18)
-                        v.setTextColor(if (active) white else Color.rgb(157, 176, 198))
+                    activeFilter = filter
+                    filterViews.forEach { (key, view) ->
+                        val selected = key == filter
+                        view.background = rounded(
+                            if (selected) Color.rgb(32, 111, 196) else Color.rgb(16, 29, 46), 18
+                        )
+                        view.setTextColor(if (selected) white else Color.rgb(155, 174, 197))
                     }
                     renderMatches()
                 }
             }
-            val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); filterRow.addView(chip, lp)
+            filterViews[filter] = chip
+            val lp = LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(7) }
+            filterRow.addView(chip, lp)
         }
-        filterScroll.addView(filterRow); content.addView(filterScroll); content.addView(space(15))
+        filterScroll.addView(filterRow)
+        content.addView(filterScroll)
+        content.addView(space(17))
 
-        val feedHeading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        feedHeading.addView(label("Fixtures & results", 18f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        feedHeading.addView(label("BY COMPETITION", 8f, Color.rgb(113, 146, 180), true))
-        content.addView(feedHeading); content.addView(space(9))
-        matchList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        matchList.addView(TextView(this).apply { text = "Finding matches…"; textSize = 12f; setTextColor(muted); gravity = Gravity.CENTER; setPadding(0, dp(32), 0, dp(32)) })
+        val feedTitle = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        feedTitle.addView(label("Today's matches", 19f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        feedTitle.addView(label("LIVE • SCORES • FIXTURES", 8f, Color.rgb(113, 153, 194), true))
+        content.addView(feedTitle)
+        content.addView(space(4))
+        content.addView(label("Follow every moment across the competitions you follow.", 10f, muted, false))
+        content.addView(space(11))
+
+        // The floating scoreboard remains the app's signature feature: long-press any match.
+        val overlayHint = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(10), dp(11), dp(10))
+            background = rounded(Color.rgb(12, 31, 51), 10)
+        }
+        overlayHint.addView(label("◉", 16f, Color.rgb(102, 183, 255), true))
+        overlayHint.addView(label("  FLOATING LIVE SCORE", 9f, Color.rgb(179, 210, 241), true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        overlayHint.addView(label("Hold a match for options  ›", 9f, muted, false))
+        content.addView(overlayHint)
+        content.addView(space(11))
+
+        matchList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = "Loading fixtures and live scores…"
+                textSize = 12f
+                setTextColor(muted)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(32), 0, dp(32))
+            })
+        }
         content.addView(matchList)
-        scroll.addView(content); page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        scroll.addView(content)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(dp(4), dp(6), dp(4), dp(6)); setBackgroundColor(Color.rgb(8, 17, 30)); elevation = dp(12).toFloat()
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setBackgroundColor(Color.rgb(7, 16, 28))
+            elevation = dp(12).toFloat()
         }
-        listOf("⌂\nHOME", "●\nLIVE", "▤\nLEAGUES", "★\nSAVED", "⌕\nSEARCH").forEachIndexed { index, title ->
-            bottom.addView(TextView(this).apply {
-                text = title; gravity = Gravity.CENTER; textSize = 9f; setLineSpacing(dp(3).toFloat(), 1f); typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (index == 0) Color.rgb(105, 184, 255) else Color.rgb(135, 157, 182))
+        val navItems = listOf("⌂" to "HOME", "●" to "LIVE", "▤" to "LEAGUES", "★" to "SAVED", "⌕" to "SEARCH")
+        navItems.forEachIndexed { index, pair ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, dp(3))
                 setOnClickListener {
                     when (index) {
-                        0 -> { activeFilter = "ALL"; searchBox.clearFocus(); renderMatches() }
-                        1 -> { activeFilter = "LIVE"; renderMatches() }
+                        0 -> {
+                            activeFilter = "ALL"
+                            searchQuery = ""
+                            searchBox.setText("")
+                            renderMatches()
+                        }
+                        1 -> {
+                            activeFilter = "LIVE"
+                            filterViews.forEach { (key, view) ->
+                                val chosen = key == "LIVE"
+                                view.background = rounded(if (chosen) Color.rgb(32, 111, 196) else Color.rgb(16, 29, 46), 18)
+                                view.setTextColor(if (chosen) white else Color.rgb(155, 174, 197))
+                            }
+                            renderMatches()
+                        }
                         2 -> showCompetitions()
-                        3 -> { activeFilter = "FAVOURITES"; renderMatches() }
-                        4 -> { searchBox.requestFocus(); val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; imm.showSoftInput(searchBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
+                        3 -> {
+                            activeFilter = "FAVOURITES"
+                            filterViews.forEach { (key, view) ->
+                                val chosen = key == "FAVOURITES"
+                                view.background = rounded(if (chosen) Color.rgb(32, 111, 196) else Color.rgb(16, 29, 46), 18)
+                                view.setTextColor(if (chosen) white else Color.rgb(155, 174, 197))
+                            }
+                            renderMatches()
+                        }
+                        4 -> {
+                            searchBox.requestFocus()
+                            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            imm.showSoftInput(searchBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
                     }
                 }
-            }, LinearLayout.LayoutParams(0, dp(49), 1f))
+            }
+            val active = index == 0
+            item.addView(label(pair.first, 19f, if (active) Color.rgb(103, 184, 255) else Color.rgb(133, 155, 180), true))
+            item.addView(label(pair.second, 8f, if (active) Color.rgb(103, 184, 255) else Color.rgb(133, 155, 180), true))
+            bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
-        page.addView(bottom); setContentView(page)
+        page.addView(bottom)
+        setContentView(page)
     }
 
     private fun showCompetitions() {
