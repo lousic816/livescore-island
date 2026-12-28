@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         liveInfo.addView(label("LIVE CENTRE", 9f, Color.rgb(123, 190, 255), true))
         statusText = label("Connecting to match data…", 11f, Color.rgb(222, 233, 246), false)
         liveInfo.addView(statusText); liveRail.addView(liveInfo)
-        liveRail.addView(label("TRACK", 9f, white, true).apply {
+        liveRail.addView(label("PIN MATCHES  +", 9f, white, true).apply {
             background = rounded(Color.rgb(31, 91, 145), 9); setPadding(dp(10), dp(8), dp(10), dp(8)); setOnClickListener { showMatchPicker() }
         })
         content.addView(liveRail); content.addView(space(14))
@@ -274,7 +274,7 @@ class MainActivity : Activity() {
             .sortedWith(compareBy<Match> { if (it.state == "in") 0 else 1 })
             .take(100)
         if (choices.isEmpty()) {
-            android.app.AlertDialog.Builder(this).setTitle("CHOOSE A MATCH")
+            android.app.AlertDialog.Builder(this).setTitle("PIN LIVE SCORES")
                 .setMessage("No fixtures are loaded yet. Refresh and try again.")
                 .setPositiveButton("OK", null).show()
             return
@@ -284,23 +284,34 @@ class MainActivity : Activity() {
                 m.homeScore + " - " + m.awayScore + "  " + m.away +
                 "\n" + (leagueNames[m.league] ?: m.league.uppercase()) + " • " + m.detail
         }.toTypedArray()
-        android.app.AlertDialog.Builder(this).setTitle("SELECT YOUR MATCH")
-            .setItems(labels) { _, which ->
-                val m = choices[which]
-                selected = m
+        val checked = BooleanArray(choices.size)
+        val picked = mutableListOf<Int>()
+        android.app.AlertDialog.Builder(this).setTitle("PIN MATCHES")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                if (isChecked) picked.add(which) else picked.remove(which)
+            }
+            .setPositiveButton("PIN SELECTED") { _, _ ->
+                if (picked.isEmpty()) {
+                    Toast.makeText(this, "Select at least one match to pin.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
                 if (!Settings.canDrawOverlays(this)) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                    Toast.makeText(this, "Allow display over other apps, then choose the match again.", Toast.LENGTH_LONG).show()
-                } else {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                    Toast.makeText(this, "Allow display over other apps, then select the matches again.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                picked.take(5).forEach { index ->
+                    val m = choices[index]
                     startForegroundService(Intent(this, FloatingScoreService::class.java).apply {
                         putExtra("event", m.id); putExtra("league", m.league)
                         putExtra("home", m.home); putExtra("away", m.away)
                         putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
-                        putExtra("score", "${m.homeScore} - ${m.awayScore}"); putExtra("status", m.detail)
+                        putExtra("score", m.homeScore + " - " + m.awayScore); putExtra("status", m.detail)
                     })
-                    Toast.makeText(this, "Floating scoreboard started", Toast.LENGTH_SHORT).show()
                 }
-            }.setNegativeButton("CLOSE", null).show()
+                if (picked.size > 5) Toast.makeText(this, "Only five pinned matches are supported.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("CANCEL", null).show()
     }
 
     private fun showSettings() {
@@ -518,24 +529,7 @@ class MainActivity : Activity() {
         teams.addView(team(m.away, m.awayLogo), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(teams); card.addView(space(10))
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        footer.addView(label("MATCH DETAILS  ↗", 9f, Color.rgb(111, 183, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
-        footer.addView(label("▣ TRACK", 9f, muted, true).apply {
-            background = rounded(Color.rgb(25, 49, 75), 8); setPadding(dp(9), dp(7), dp(9), dp(7))
-            setOnClickListener {
-                selected = m
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
-                    Toast.makeText(this@MainActivity, "Allow display over other apps, then select the match again.", Toast.LENGTH_LONG).show()
-                } else {
-                    startForegroundService(Intent(this@MainActivity, FloatingScoreService::class.java).apply {
-                        putExtra("event", m.id); putExtra("league", m.league); putExtra("home", m.home); putExtra("away", m.away)
-                        putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
-                        putExtra("score", m.homeScore + " - " + m.awayScore); putExtra("status", m.detail)
-                    })
-                    Toast.makeText(this@MainActivity, "Floating scoreboard started", Toast.LENGTH_SHORT).show()
-                }
-            }
-        })
+        footer.addView(label("OPEN MATCH CENTRE  ↗", 9f, Color.rgb(111, 183, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(footer); card.setOnClickListener { showMatchCentre(m) }
         return card
     }
