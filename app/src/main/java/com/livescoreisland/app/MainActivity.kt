@@ -123,9 +123,6 @@ class MainActivity : Activity() {
         liveInfo.addView(label("LIVE CENTRE", 9f, Color.rgb(123, 190, 255), true))
         statusText = label("Connecting to match data…", 11f, Color.rgb(222, 233, 246), false)
         liveInfo.addView(statusText); liveRail.addView(liveInfo)
-        liveRail.addView(label("PIN MATCHES  +", 9f, white, true).apply {
-            background = rounded(Color.rgb(31, 91, 145), 9); setPadding(dp(10), dp(8), dp(10), dp(8)); setOnClickListener { showMatchPicker() }
-        })
         content.addView(liveRail); content.addView(space(14))
 
         val dayHeading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -704,7 +701,81 @@ class MainActivity : Activity() {
                 showMatchCentre(m)
             }.start()
         }
+        card.setOnLongClickListener {
+            showMatchOptions(m)
+            true
+        }
         return card
+    }
+
+    private fun showMatchOptions(m: Match) {
+        val options = arrayOf(
+            "Start floating scoreboard",
+            "Follow home and away teams",
+            if (favouriteMatches.contains(m.id)) "Remove from saved matches" else "Save match",
+            "Share match",
+            "Open match centre"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle(m.home + " vs " + m.away)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> startFloatingScoreboard(m)
+                    1 -> {
+                        val names = arrayOf(m.home, m.away)
+                        val checked = booleanArrayOf(followedTeams.contains(m.home), followedTeams.contains(m.away))
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("FOLLOW TEAMS")
+                            .setMultiChoiceItems(names, checked) { _, index, isChecked ->
+                                if (isChecked) followedTeams.add(names[index]) else followedTeams.remove(names[index])
+                            }
+                            .setPositiveButton("SAVE") { _, _ ->
+                                getSharedPreferences("lousic_scores", MODE_PRIVATE).edit()
+                                    .putStringSet("followed_teams", followedTeams.toSet()).apply()
+                                renderMatches()
+                                Toast.makeText(this, "Team preferences saved.", Toast.LENGTH_SHORT).show()
+                            }
+                            .setNegativeButton("CANCEL", null).show()
+                    }
+                    2 -> {
+                        if (!favouriteMatches.add(m.id)) favouriteMatches.remove(m.id)
+                        getSharedPreferences("lousic_scores", MODE_PRIVATE).edit()
+                            .putStringSet("favourite_matches", favouriteMatches.toSet()).apply()
+                        renderMatches()
+                        Toast.makeText(this, if (favouriteMatches.contains(m.id)) "Match saved." else "Match removed.", Toast.LENGTH_SHORT).show()
+                    }
+                    3 -> shareMatch(m)
+                    4 -> showMatchCentre(m)
+                }
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun startFloatingScoreboard(m: Match) {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+            Toast.makeText(this, "Allow Lousic Livescore to display over other apps, then hold the match again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        startForegroundService(Intent(this, FloatingScoreService::class.java).apply {
+            putExtra("event", m.id); putExtra("league", m.league)
+            putExtra("home", m.home); putExtra("away", m.away)
+            putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
+            putExtra("score", m.homeScore + " - " + m.awayScore); putExtra("status", m.detail)
+        })
+        Toast.makeText(this, "Floating scoreboard started.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareMatch(m: Match) {
+        val shareText = m.home + " " + m.homeScore + " - " + m.awayScore + " " + m.away +
+            "\\n" + (leagueNames[m.league] ?: m.league.uppercase()) + " • " + m.detail +
+            "\\nFollow live football on Lousic Livescore."
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, m.home + " vs " + m.away)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }, "Share match"))
     }
 
     private fun showMatchCentre(m: Match) {
