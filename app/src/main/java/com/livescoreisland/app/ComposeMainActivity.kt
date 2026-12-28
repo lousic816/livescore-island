@@ -118,6 +118,20 @@ private fun LousicScoreApp() {
                     Text("MATCH CENTRE", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("TODAY · DEMO FIXTURES", color = InkMuted, fontSize = 10.sp)
                 }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ALL", "LIVE", "UPCOMING", "FINISHED").forEach { option ->
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = { filter = option },
+                            label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Electric.copy(alpha = 0.22f),
+                                selectedLabelColor = Color.White,
+                                labelColor = InkMuted
+                            )
+                        )
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
