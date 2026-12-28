@@ -2,6 +2,7 @@ package com.livescoreisland.app
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -54,7 +55,7 @@ class MainActivity : Activity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(18))
+            setPadding(dp(12), dp(8), dp(12), dp(10))
         }
 
         val header = LinearLayout(this).apply {
@@ -76,27 +77,7 @@ class MainActivity : Activity() {
         }
         header.addView(refreshButton)
         content.addView(header)
-        content.addView(space(14))
-
-        val dateStrip = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val dates = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("YESTERDAY", "TODAY", "TOMORROW").forEach { day ->
-            val item = TextView(this).apply {
-                text = day
-                textSize = 10f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(if (day == "TODAY") white else muted)
-                background = rounded(if (day == "TODAY") blue else panel, 22)
-                setPadding(dp(16), dp(10), dp(16), dp(10))
-            }
-            val lp = LinearLayout.LayoutParams(-2, -2)
-            lp.rightMargin = dp(8)
-            dates.addView(item, lp)
-        }
-        dateStrip.addView(dates)
-        content.addView(dateStrip)
-        content.addView(space(16))
+        content.addView(space(6))
 
         val filters = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -126,7 +107,7 @@ class MainActivity : Activity() {
         }
         filters.addView(filterRow)
         content.addView(filters)
-        content.addView(space(16))
+        content.addView(space(8))
 
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -136,7 +117,7 @@ class MainActivity : Activity() {
         statusText = label("Connecting to live scores…", 10f, muted, false)
         section.addView(statusText)
         content.addView(section)
-        content.addView(space(10))
+        content.addView(space(6))
 
         matchList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(matchList)
@@ -385,7 +366,7 @@ class MainActivity : Activity() {
     }
 
     private fun matchCard(m: Match): View {
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(panel, 15) }
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), dp(9), dp(11), dp(9)); background = rounded(panel, 15) }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val live = m.state == "in"
         top.addView(label(if (live) "● LIVE" else m.detail.uppercase(), 9f, if (live) Color.rgb(65, 220, 150) else muted, true), LinearLayout.LayoutParams(0, -2, 1f))
@@ -401,15 +382,15 @@ class MainActivity : Activity() {
             }
         })
         card.addView(top)
-        card.addView(space(10))
+        card.addView(space(6))
         val teams = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         val homeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        homeRow.addView(teamLogo(m.homeLogo), LinearLayout.LayoutParams(dp(27), dp(27)))
+        homeRow.addView(teamLogo(m.homeLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
         val homeName = label(m.home, 13f, white, true); homeName.setPadding(dp(9), 0, 0, 0)
         homeRow.addView(homeName)
         names.addView(homeRow)
-        names.addView(space(7))
+        names.addView(space(4))
         val awayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         awayRow.addView(teamLogo(m.awayLogo), LinearLayout.LayoutParams(dp(27), dp(27)))
         val awayName = label(m.away, 13f, white, true); awayName.setPadding(dp(9), 0, 0, 0)
@@ -418,11 +399,11 @@ class MainActivity : Activity() {
         teams.addView(names)
         val scores = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         scores.addView(label(m.homeScore, 15f, white, true))
-        scores.addView(space(7))
+        scores.addView(space(4))
         scores.addView(label(m.awayScore, 15f, white, true))
         teams.addView(scores)
         card.addView(teams)
-        card.addView(space(12))
+        card.addView(space(7))
         val launch = actionButton(if (selected?.id == m.id) "SELECTED • FLOATING SCOREBOARD" else "OPEN FLOATING SCOREBOARD", false) {
             selected = m
             if (!Settings.canDrawOverlays(this)) {
@@ -527,17 +508,19 @@ class MainActivity : Activity() {
         val image = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = rounded(Color.rgb(22, 42, 65), 8)
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            setImageResource(android.R.drawable.ic_menu_gallery)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
         }
-        if (url.isNotBlank()) thread {
+        if (url.isBlank()) return image
+        thread(name = "team-crest") {
+            var connection: HttpURLConnection? = null
             try {
-                val connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = 6000; connection.readTimeout = 6000
-                val bitmap = android.graphics.BitmapFactory.decodeStream(connection.inputStream)
-                connection.disconnect()
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                val bitmap = BitmapFactory.decodeStream(connection.inputStream)
                 if (bitmap != null) runOnUiThread { image.setImageBitmap(bitmap) }
-            } catch (_: Exception) { }
+            } catch (_: Exception) {
+            } finally { connection?.disconnect() }
         }
         return image
     }
