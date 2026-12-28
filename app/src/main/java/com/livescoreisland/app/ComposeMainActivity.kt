@@ -63,11 +63,8 @@ private fun LousicScoreApp() {
     var selected by remember { mutableStateOf("m1") }
     var expanded by remember { mutableStateOf(false) }
     var goalFlash by remember { mutableStateOf(false) }
-    var vibration by remember { mutableStateOf(true) }
-    var sound by remember { mutableStateOf(false) }
-    var alerts by remember { mutableStateOf(true) }
     var pinned by remember { mutableStateOf(setOf<String>()) }
-    var showPermission by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("ALL") }
     var matches by remember {
         mutableStateOf(
             listOf(
@@ -113,21 +110,21 @@ private fun LousicScoreApp() {
                             Button(onClick = {
                                 val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                                 context.startActivity(intent)
-                                showPermission = true
                             }) { Text("Grant overlay permission") }
                         }
                     }
                 }
                 Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("TODAY'S MATCHES", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("4 fixtures  ·  Sample data", color = InkMuted, fontSize = 11.sp)
+                    Text("MATCH CENTRE", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("TODAY · DEMO FIXTURES", color = InkMuted, fontSize = 10.sp)
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val groups = matches.groupBy { it.league }
+                    val visibleMatches = matches.filter { filter == "ALL" || it.state == filter }
+                    val groups = visibleMatches.groupBy { it.league }
                     groups.forEach { (league, fixtures) ->
                         item(key = "league_$league") {
                             Row(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +162,7 @@ private fun LousicScoreApp() {
                         Text("MATCHES", color = Electric, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text("PINNED ${pinned.size}", color = InkMuted, fontSize = 11.sp)
                         Spacer(Modifier.width(12.dp))
-                        Text("SETTINGS", color = InkMuted, fontSize = 11.sp, modifier = Modifier.clickable { expanded = false })
+                        Text("FLOATING SCORES", color = InkMuted, fontSize = 11.sp)
                     }
                 }
             }
@@ -225,13 +222,6 @@ private fun LousicScoreApp() {
                                         }
                                     }
                                 ) { Text("⚽  Simulate goal") }
-                                OutlinedButton(onClick = { alerts = !alerts }) { Text(if (alerts) "Alerts on" else "Alerts off") }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Vibration", Modifier.weight(1f), color = InkMuted)
-                                Switch(vibration, { vibration = it })
-                                Text("Sound", color = InkMuted)
-                                Switch(sound, { sound = it })
                             }
                         }
                     }
