@@ -267,7 +267,10 @@ private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withC
                     kindText.contains("var") -> "VAR"
                     else -> "EVENT"
                 }
-                add(MatchEvent(event.optString("id", i.toString()), event.optString("time"), description, kind))
+                val eventMinute = event.optString("match_clock").ifBlank {
+                    event.optString("match_time").takeIf { it.isNotBlank() }?.plus("′").orEmpty()
+                }
+                add(MatchEvent(event.optString("id", i.toString()), eventMinute, description, kind))
             }
         }.takeLast(30).reversed()
     } catch (_: Exception) { emptyList() }
