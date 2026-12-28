@@ -35,7 +35,11 @@ class FloatingScoreService : Service() {
     private lateinit var wm: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val overlays = java.util.concurrent.ConcurrentHashMap<String, Overlay>()
-    private val blue = Color.rgb(25, 76, 128)
+    private val blue = Color.rgb(24, 105, 210)
+    private val navy = Color.rgb(9, 25, 46)
+    private val softWhite = Color.rgb(232, 241, 252)
+    private val mutedBlue = Color.rgb(153, 184, 219)
+    private val crestLoads = ConcurrentHashMap.newKeySet<String>()
     private val white = Color.WHITE
     private val maxOverlays = 5
     private val crestCache = ConcurrentHashMap<String, Bitmap>()
@@ -49,7 +53,7 @@ class FloatingScoreService : Service() {
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
-        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 144,
+        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
         val scorers: MutableList<String> = mutableListOf(),
         var eventBaselineLoaded: Boolean = false, var statusBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
@@ -108,7 +112,7 @@ class FloatingScoreService : Service() {
             eventBanner = null,
             kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty(),
             eventTeam = intent?.getStringExtra("event_team") ?: "home",
-            popupWidth = 144
+            popupWidth = 156
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -125,9 +129,9 @@ class FloatingScoreService : Service() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
     private fun popupBackground() = GradientDrawable().apply {
-        setColor(Color.rgb(9, 25, 46))
+        setColor(navy)
         cornerRadius = dp(24).toFloat()
-        setStroke(dp(1), 0xFF24466B.toInt())
+        setStroke(dp(1), 0xFF2878D0.toInt())
     }
     private fun label(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
@@ -146,7 +150,7 @@ class FloatingScoreService : Service() {
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val prefs = getSharedPreferences("popup_preferences", MODE_PRIVATE)
-        val fixedWidth = 144
+        val fixedWidth = 156
         val p = WindowManager.LayoutParams(
             dp(fixedWidth), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -254,9 +258,9 @@ class FloatingScoreService : Service() {
                 setPadding(dp(5), dp(5), dp(5), dp(5))
                 background = rounded(
                     when (item.eventType) {
-                        "halftime" -> Color.rgb(49, 105, 170)
+                        "halftime" -> blue
                         "fulltime" -> Color.rgb(31, 115, 91)
-                        "goal" -> if (item.eventTeam.equals("away", true)) Color.rgb(28, 137, 105) else Color.rgb(36, 105, 190)
+                        "goal" -> if (item.eventTeam.equals("away", true)) Color.rgb(78, 190, 155) else blue
                         "red" -> Color.rgb(176, 48, 42)
                         else -> Color.rgb(49, 105, 170)
                     }, 8
@@ -266,10 +270,10 @@ class FloatingScoreService : Service() {
         }
         if (!item.expanded) {
             val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(1), dp(2), dp(1)) }
-            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(18), dp(18)))
-            compact.addView(label(item.homeScore + " – " + item.awayScore, 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), 0) }, LinearLayout.LayoutParams(0, dp(22), 1f))
-            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(18), dp(18)))
-            item.clockView = label(clockLabel(item), 8f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(Color.rgb(25, 112, 220), 12); setPadding(dp(4), dp(2), dp(4), dp(2)) }
+            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
+            compact.addView(label(item.homeScore + " – " + item.awayScore, 13f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), 0) }, LinearLayout.LayoutParams(0, dp(22), 1f))
+            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
+            item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(blue, 12); setPadding(dp(4), dp(2), dp(4), dp(2)) }
             compact.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(18)).apply { leftMargin = dp(3) })
             root.addView(compact)
         } else {
@@ -280,30 +284,35 @@ class FloatingScoreService : Service() {
             root.addView(top)
         }
         if (item.expanded) {
+            root.addView(label(item.league.replace('.', ' ').uppercase(), 8f, mutedBlue, true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(3))
+            })
             val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            scoreRow.addView(label(shortName(item.home), 10f, Color.rgb(45, 61, 80), true),
-                LinearLayout.LayoutParams(0, dp(24), 1f))
-            scoreRow.addView(label(item.homeScore + " : " + item.awayScore, 16f, Color.rgb(20, 34, 52), true).apply { gravity = Gravity.CENTER })
-            scoreRow.addView(label(shortName(item.away), 10f, Color.rgb(45, 61, 80), true).apply { gravity = Gravity.RIGHT },
-                LinearLayout.LayoutParams(0, dp(24), 1f))
+            scoreRow.addView(label(shortName(item.home), 10f, softWhite, true),
+                LinearLayout.LayoutParams(0, dp(28), 1f))
+            scoreRow.addView(label(item.homeScore + " : " + item.awayScore, 19f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            scoreRow.addView(label(shortName(item.away), 10f, softWhite, true).apply { gravity = Gravity.RIGHT },
+                LinearLayout.LayoutParams(0, dp(28), 1f))
             root.addView(scoreRow)
             root.addView(teamRow(item.home, item.homeLogo))
             root.addView(teamRow(item.away, item.awayLogo))
-            if (item.scorers.isNotEmpty()) {
-                root.addView(label("GOAL SCORERS", 8f, Color.rgb(105, 120, 138), true).apply { setPadding(dp(2), dp(5), 0, dp(1)) })
-                item.scorers.take(4).forEach { scorer -> root.addView(label("⚽  " + scorer, 9f, Color.rgb(35, 50, 68), true).apply { setPadding(dp(3), dp(2), 0, dp(2)) }) }
-            }
-            root.addView(label("TAP TO MINIMISE  •  DRAG TO MOVE", 8f, Color.rgb(105, 120, 138), true).apply {
-                gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
+            root.addView(label(if (live) "● LIVE  •  " + clockLabel(item) else item.detail.ifBlank { "MATCH SCHEDULED" }.uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(3))
             })
-
+            if (item.scorers.isNotEmpty()) {
+                root.addView(label("GOAL SCORERS", 9f, mutedBlue, true).apply { setPadding(dp(2), dp(5), 0, dp(2)) })
+                item.scorers.take(4).forEach { scorer -> root.addView(label("⚽  " + scorer, 10f, softWhite, true).apply { setPadding(dp(3), dp(2), 0, dp(2)) }) }
+            }
+            root.addView(label("TAP TO MINIMISE  •  DRAG TO MOVE", 8f, mutedBlue, true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(1))
+            })
         }
     }
 
     private fun crestView(url: String): ImageView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(2), dp(2), dp(2), dp(2))
-        background = rounded(Color.rgb(22, 45, 70), 6)
+        background = rounded(Color.rgb(20, 58, 99), 6)
         loadCrest(url, this)
     }
 
@@ -330,11 +339,11 @@ class FloatingScoreService : Service() {
             gravity = Gravity.CENTER
             val crest = ImageView(this@FloatingScoreService).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                background = rounded(Color.rgb(241, 245, 250), 6)
+                background = rounded(Color.rgb(20, 58, 99), 6)
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }
             addView(crest, LinearLayout.LayoutParams(dp(15), dp(15)))
-            addView(label(name, 8f, Color.rgb(35, 50, 68), true).apply {
+            addView(label(name, 9f, softWhite, true).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -345,24 +354,29 @@ class FloatingScoreService : Service() {
 
     private fun loadCrest(url: String, target: ImageView) {
         if (url.isBlank()) return
+        target.tag = url
         crestCache[url]?.let { target.setImageBitmap(it); return }
-        thread(name = "popup-crest") {
+        if (!crestLoads.add(url)) return
+        thread(name = "lousic-crest") {
             var connection: HttpURLConnection? = null
             var bitmap: Bitmap? = null
             try {
                 connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
+                connection.connectTimeout = 3000
+                connection.readTimeout = 3000
+                connection.useCaches = true
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                connection.setRequestProperty("Accept", "image/*")
                 bitmap = BitmapFactory.decodeStream(connection.inputStream)
                 if (bitmap != null) crestCache.putIfAbsent(url, bitmap!!)
             } catch (_: Exception) {
             } finally {
                 connection?.disconnect()
+                crestLoads.remove(url)
             }
             bitmap?.let { loaded ->
                 handler.post {
-                    if (target.isAttachedToWindow) target.setImageBitmap(loaded)
+                    if (target.isAttachedToWindow && target.tag == url) target.setImageBitmap(loaded)
                 }
             }
         }
@@ -436,7 +450,7 @@ class FloatingScoreService : Service() {
     }
 
     private fun animateGoalFlight(item: Overlay, root: LinearLayout, token: Int, onEnd: () -> Unit) {
-        val tint = if (item.eventTeam.equals("away", true)) Color.rgb(42, 218, 160) else Color.rgb(49, 145, 255)
+        val tint = if (item.eventTeam.equals("away", true)) Color.rgb(78, 190, 155) else blue
         val flight = GoalFlightView(this, tint)
         root.addView(flight, 0, LinearLayout.LayoutParams(-1, dp(30)))
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
