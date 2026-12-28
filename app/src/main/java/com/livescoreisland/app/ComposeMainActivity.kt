@@ -314,6 +314,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var calendarMonth by remember { mutableStateOf(Calendar.getInstance()) }
     var calendarMatchDates by remember { mutableStateOf<Set<String>>(emptySet()) }
     var calendarLoading by remember { mutableStateOf(false) }
+    var collapsedLeagues by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
@@ -459,7 +460,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     (-3..3).forEach { offset ->
-                        val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+                        val baseDay = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) } catch (_: Exception) { Date() }
+                        val day = Calendar.getInstance().apply { time = baseDay ?: Date(); add(Calendar.DAY_OF_YEAR, offset) }
                         val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
                         val label = when (offset) { 0 -> "Today"; 1 -> "Tomorrow"; -1 -> "Yesterday"; else -> SimpleDateFormat("EEE d", Locale.getDefault()).format(day.time) }
                         Surface(modifier = Modifier.clickable { selectedDateKey = key },
@@ -498,11 +500,14 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 if (loading && matches.isEmpty()) Text("Loading live fixtures from football data…", Modifier.padding(22.dp), color = InkMuted)
                 val groups = visible.groupBy { it.league }
                 groups.forEach { (league, fixtures) ->
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp).clickable {
+                        collapsedLeagues = if (league in collapsedLeagues) collapsedLeagues - league else collapsedLeagues + league
+                    }, verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(5.dp, 17.dp).background(Electric, RoundedCornerShape(4.dp)))
-                        Text(league, Modifier.padding(start = 9.dp), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(league, Modifier.padding(start = 9.dp).weight(1f), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(if (league in collapsedLeagues) "＋" else "−", color = Electric, fontSize = 16.sp)
                     }
-                    fixtures.forEach { match ->
+                    if (league !in collapsedLeagues) fixtures.forEach { match ->
                         val changed = goalMatch == match.id
                         MatchCard(match, match.id in pinned, changed, goalScale,
                             onSelect = { selected = match },
