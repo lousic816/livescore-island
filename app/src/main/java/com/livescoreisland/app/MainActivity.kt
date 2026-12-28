@@ -84,29 +84,81 @@ class MainActivity : Activity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(10))
+            setPadding(dp(16), dp(12), dp(16), dp(16))
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val titleBlock = LinearLayout(this).apply {
+        val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        titleBlock.addView(label("FOOTBALL", 10f, Color.rgb(105, 174, 255), true))
-        titleBlock.addView(label("Scores", 27f, white, true))
-        header.addView(titleBlock)
-        refreshButton = label("↻", 25f, white, true).apply {
+        brand.addView(label("LOUSIC  /  FOOTBALL", 9f, Color.rgb(105, 174, 255), true))
+        brand.addView(label("Live scores", 25f, white, true))
+        header.addView(brand)
+        val settings = label("⚙", 21f, white, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(panel, 14)
-            setPadding(dp(13), dp(5), dp(13), dp(5))
+            background = rounded(panel, 13)
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            setOnClickListener { showSettings() }
+        }
+        header.addView(settings)
+        refreshButton = label("↻", 22f, white, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(25, 65, 110), 13)
+            setPadding(dp(13), dp(9), dp(13), dp(9))
             setOnClickListener { loadMatches() }
         }
-        header.addView(refreshButton)
+        val refreshLp = LinearLayout.LayoutParams(-2, -2)
+        refreshLp.leftMargin = dp(8)
+        header.addView(refreshButton, refreshLp)
         content.addView(header)
-        content.addView(space(6))
+        content.addView(space(15))
+
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(10, 39, 70), 16)
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+        }
+        intro.addView(label("MATCHDAY CENTRE", 9f, Color.rgb(125, 190, 255), true))
+        intro.addView(space(4))
+        intro.addView(label("Every match. One place.", 17f, white, true))
+        intro.addView(space(3))
+        statusText = label("Connecting to live scores…", 10f, Color.rgb(190, 210, 232), false)
+        intro.addView(statusText)
+        content.addView(intro)
+        content.addView(space(14))
+
+        val searchBox = EditText(this).apply {
+            hint = "Search teams, competitions or matches"
+            setSingleLine(true)
+            textSize = 13f
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = rounded(panel, 13)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderMatches()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(47)))
+        content.addView(space(13))
+
+        val filterHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        filterHeading.addView(label("MATCHES", 10f, Color.rgb(120, 184, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
+        filterHeading.addView(label("TODAY'S FIXTURES", 9f, muted, true))
+        content.addView(filterHeading)
+        content.addView(space(9))
 
         val filters = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -116,15 +168,15 @@ class MainActivity : Activity() {
                 textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setPadding(dp(15), dp(9), dp(15), dp(9))
+                setPadding(dp(14), dp(9), dp(14), dp(9))
                 setTextColor(if (activeFilter == f) white else muted)
-                background = rounded(if (activeFilter == f) blue else panel, 22)
+                background = rounded(if (activeFilter == f) blue else panel, 20)
                 setOnClickListener {
                     activeFilter = f
                     for (i in 0 until filterRow.childCount) {
                         val child = filterRow.getChildAt(i) as TextView
-                        val key = child.text.toString()
-                        child.background = rounded(if (key == f) blue else panel, 22)
+                        val key = child.text.toString().replace("●  ", "")
+                        child.background = rounded(if (key == f) blue else panel, 20)
                         child.setTextColor(if (key == f) white else muted)
                     }
                     renderMatches()
@@ -138,83 +190,58 @@ class MainActivity : Activity() {
         content.addView(filters)
         content.addView(space(10))
 
-        val chooseCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = rounded(Color.rgb(13, 48, 88), 16)
-        }
-        chooseCard.addView(label("YOUR FOOTBALL, YOUR WAY", 10f, Color.rgb(150, 200, 255), true))
-        chooseCard.addView(space(4))
-        chooseCard.addView(label("Choose a match to follow", 18f, white, true))
-        chooseCard.addView(label("Pick a fixture for your floating scoreboard. Follow a team to pin its upcoming matches here.", 11f, Color.rgb(210, 225, 245), false))
-        chooseCard.addView(space(9))
-        chooseCard.addView(actionButton("CHOOSE A MATCH  →", true) { showMatchPicker() }, LinearLayout.LayoutParams(-1, dp(40)))
-        content.addView(chooseCard)
-        content.addView(space(12))
-
-        val section = LinearLayout(this).apply {
+        val tracker = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            background = rounded(Color.rgb(14, 32, 54), 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        section.addView(label("Matches", 19f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        statusText = label("Connecting to live scores…", 10f, muted, false)
-        section.addView(statusText)
-        content.addView(section)
-        content.addView(space(8))
-
-        val searchBox = EditText(this).apply {
-            hint = "Search teams, leagues or live matches"
-            setSingleLine(true)
-            textSize = 13f
-            setTextColor(white)
-            setHintTextColor(muted)
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = rounded(panel, 12)
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    searchQuery = s?.toString()?.trim().orEmpty()
-                    renderMatches()
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
+        val trackerText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(46)))
-        content.addView(space(7))
+        trackerText.addView(label("FLOATING MATCH TRACKER", 9f, Color.rgb(120, 184, 255), true))
+        trackerText.addView(label("Keep a live score above other apps", 11f, white, false))
+        tracker.addView(trackerText)
+        tracker.addView(actionButton("CHOOSE MATCH  →", true) { showMatchPicker() }, LinearLayout.LayoutParams(-2, dp(36)))
+        content.addView(tracker)
+        content.addView(space(11))
 
         matchList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(matchList)
-        val loading = TextView(this).apply {
+        matchList.addView(TextView(this).apply {
             text = "Loading today's football…"
             textSize = 12f
             setTextColor(muted)
             gravity = Gravity.CENTER
             setPadding(0, dp(34), 0, dp(34))
-        }
-        matchList.addView(loading)
+        })
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(6), dp(7), dp(6), dp(7))
-            setBackgroundColor(Color.rgb(8, 19, 33))
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            setBackgroundColor(Color.rgb(7, 17, 30))
+            elevation = dp(12).toFloat()
         }
-        listOf("●\nSCORES", "◉\nLIVE", "▤\nLEAGUES", "⚙\nSETTINGS").forEachIndexed { index, title ->
+        val navItems = listOf("⌂\nHOME", "●\nLIVE", "▤\nLEAGUES", "★\nSAVED", "⌕\nSEARCH")
+        navItems.forEachIndexed { index, title ->
             val item = TextView(this).apply {
                 text = title
                 gravity = Gravity.CENTER
-                textSize = 10f
+                textSize = 9f
                 setLineSpacing(dp(3).toFloat(), 1f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (index == 0) Color.rgb(100, 175, 255) else muted)
                 setOnClickListener {
                     when (index) {
-                        0 -> { activeFilter = "ALL"; renderMatches() }
+                        0 -> { activeFilter = "ALL"; searchBox.clearFocus(); renderMatches() }
                         1 -> { activeFilter = "LIVE"; renderMatches() }
                         2 -> showCompetitions()
-                        3 -> showSettings()
+                        3 -> { activeFilter = "FAVOURITES"; renderMatches() }
+                        4 -> { searchBox.requestFocus(); searchBox.performClick(); val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; imm.showSoftInput(searchBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
                     }
                 }
             }
@@ -520,11 +547,21 @@ class MainActivity : Activity() {
     }
 
     private fun matchCard(m: Match): View {
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), dp(9), dp(11), dp(9)); background = rounded(panel, 15) }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+            background = rounded(Color.rgb(12, 29, 50), 14)
+            isClickable = true
+            isFocusable = true
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val live = m.state == "in"
-        top.addView(label(if (live) "● LIVE" else m.detail.uppercase(), 9f, if (live) Color.rgb(65, 220, 150) else muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label("⚽  MATCH", 9f, muted, true))
+        val status = if (live) "●  LIVE  •  ${m.detail}" else m.detail.uppercase()
+        top.addView(label(status, 9f, if (live) Color.rgb(65, 220, 150) else muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(label(leagueNames[m.league] ?: m.league.uppercase(), 8f, muted, true))
         top.addView(label(if (favouriteMatches.contains(m.id)) "★" else "☆", 19f, if (favouriteMatches.contains(m.id)) Color.rgb(255, 196, 70) else muted, true).apply {
             setPadding(dp(10), 0, 0, 0)
             setOnClickListener {
@@ -536,65 +573,46 @@ class MainActivity : Activity() {
             }
         })
         card.addView(top)
-        card.addView(space(6))
-        val teams = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        val homeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        homeRow.addView(teamLogo(m.homeLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
-        val homeName = label(m.home, 13f, white, true); homeName.setPadding(dp(9), 0, 0, 0)
-        homeRow.addView(homeName)
-        names.addView(homeRow)
-        names.addView(space(4))
-        val awayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        awayRow.addView(teamLogo(m.awayLogo), LinearLayout.LayoutParams(dp(27), dp(27)))
-        val awayName = label(m.away, 13f, white, true); awayName.setPadding(dp(9), 0, 0, 0)
-        awayRow.addView(awayName)
-        names.addView(awayRow)
-        teams.addView(names)
-        val scores = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        scores.addView(label(m.homeScore, 15f, white, true))
-        scores.addView(space(4))
-        scores.addView(label(m.awayScore, 15f, white, true))
-        teams.addView(scores)
-        card.addView(teams)
-        val followTeam = label(
-            if (followedTeams.contains(m.home) || followedTeams.contains(m.away)) "★  FOLLOWED TEAM SETTINGS"
-            else "＋  FOLLOW A TEAM • PIN ITS NEXT FIXTURES",
-            9f, Color.rgb(115, 180, 255), true
-        ).apply {
-            setPadding(0, dp(8), 0, dp(3))
-            setOnClickListener {
-                val choices = arrayOf(
-                    (if (followedTeams.contains(m.home)) "✓  " else "＋  ") + m.home,
-                    (if (followedTeams.contains(m.away)) "✓  " else "＋  ") + m.away
-                )
-                android.app.AlertDialog.Builder(this@MainActivity).setTitle("FOLLOW A TEAM")
-                    .setItems(choices) { _, which ->
-                        val team = if (which == 0) m.home else m.away
-                        if (!followedTeams.add(team)) followedTeams.remove(team)
-                        getSharedPreferences("lousic_scores", MODE_PRIVATE).edit()
-                            .putStringSet("followed_teams", followedTeams.toSet()).apply()
-                        renderMatches()
-                    }.show()
-            }
+        card.addView(space(10))
+
+        fun teamLine(name: String, logo: String, score: String): LinearLayout {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(teamLogo(logo), LinearLayout.LayoutParams(dp(25), dp(25)))
+            val teamName = label(name, 13f, white, true)
+            teamName.setPadding(dp(10), 0, 0, 0)
+            row.addView(teamName, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label(score, 16f, white, true))
+            return row
         }
-        card.addView(followTeam)
+        card.addView(teamLine(m.home, m.homeLogo, m.homeScore))
         card.addView(space(7))
-        val launch = actionButton(if (selected?.id == m.id) "SELECTED • FLOATING SCOREBOARD" else "OPEN FLOATING SCOREBOARD", false) {
-            selected = m
-            if (!Settings.canDrawOverlays(this)) {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                Toast.makeText(this, "Allow display over other apps, then select the match again.", Toast.LENGTH_LONG).show()
-            } else {
-                startForegroundService(Intent(this, FloatingScoreService::class.java).apply {
-                    putExtra("event", m.id); putExtra("league", m.league); putExtra("home", m.home); putExtra("away", m.away)
-                    putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
-                    putExtra("score", "${m.homeScore} - ${m.awayScore}"); putExtra("status", m.detail)
-                })
-                Toast.makeText(this, "Floating scoreboard started", Toast.LENGTH_SHORT).show()
-            }
+        card.addView(teamLine(m.away, m.awayLogo, m.awayScore))
+        card.addView(space(10))
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        card.addView(launch, LinearLayout.LayoutParams(-1, dp(38)))
+        footer.addView(label("VIEW MATCH CENTRE  →", 9f, Color.rgb(115, 180, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
+        footer.addView(label("▣  TRACK", 9f, muted, true).apply {
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = rounded(Color.rgb(22, 48, 76), 8)
+            setOnClickListener {
+                selected = m
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    Toast.makeText(this@MainActivity, "Allow display over other apps, then select the match again.", Toast.LENGTH_LONG).show()
+                } else {
+                    startForegroundService(Intent(this@MainActivity, FloatingScoreService::class.java).apply {
+                        putExtra("event", m.id); putExtra("league", m.league); putExtra("home", m.home); putExtra("away", m.away)
+                        putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
+                        putExtra("score", "${m.homeScore} - ${m.awayScore}"); putExtra("status", m.detail)
+                    })
+                    Toast.makeText(this@MainActivity, "Floating scoreboard started", Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
+        card.addView(footer)
         card.setOnClickListener { showMatchCentre(m) }
         return card
     }
