@@ -69,7 +69,12 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = 0
         favouriteMatches.addAll(getSharedPreferences("lousic_scores", MODE_PRIVATE).getStringSet("favourite_matches", emptySet()) ?: emptySet())
         followedTeams.addAll(getSharedPreferences("lousic_scores", MODE_PRIVATE).getStringSet("followed_teams", emptySet()) ?: emptySet())
+        restoreCachedMatches()
         buildHome()
+        if (allMatches.isNotEmpty()) {
+            renderMatches()
+            statusText.text = "Showing saved scores • updating…"
+        }
         loadMatches()
     }
 
@@ -409,98 +414,114 @@ class MainActivity : Activity() {
         return fresh
     }
 
+    private fun restoreCachedMatches() {
+        try {
+            val raw = getSharedPreferences("lousic_scores", MODE_PRIVATE).getString("cached_matches", null) ?: return
+            val array = org.json.JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                allMatches.add(Match(
+                    item.optString("id"), item.optString("league"), item.optString("home"),
+                    item.optString("away"), item.optString("homeLogo"), item.optString("awayLogo"),
+                    item.optString("homeScore"), item.optString("awayScore"),
+                    item.optString("detail"), item.optString("state")
+                ))
+            }
+        } catch (_: Exception) { allMatches.clear() }
+    }
+
+    private fun saveMatchesToCache(matches: List<Match>) {
+        try {
+            val array = org.json.JSONArray()
+            matches.forEach { m ->
+                array.put(JSONObject().apply {
+                    put("id", m.id); put("league", m.league); put("home", m.home); put("away", m.away)
+                    put("homeLogo", m.homeLogo); put("awayLogo", m.awayLogo)
+                    put("homeScore", m.homeScore); put("awayScore", m.awayScore)
+                    put("detail", m.detail); put("state", m.state)
+                })
+            }
+            getSharedPreferences("lousic_scores", MODE_PRIVATE).edit().putString("cached_matches", array.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
     private fun loadMatches() {
         if (refreshInProgress) return
         refreshInProgress = true
-        // Quiet background refresh: keep the current screen and scores visible.
         thread(name = "score-loader") {
-            val pool = java.util.concurrent.Executors.newFixedThreadPool(5)
             val successfulLeagues = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-            val tasks = leagues.map { league ->
-                java.util.concurrent.Callable {
-                    val fresh = mutableListOf<Match>()
-                    var conn: HttpURLConnection? = null
-                    try {
-                        conn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard")
-                            .openConnection() as HttpURLConnection
-                        conn.connectTimeout = 5000
-                        conn.readTimeout = 5000
-                        conn.setRequestProperty("Cache-Control", "no-cache")
-                        val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                        successfulLeagues.add(league)
-                        val events = root.optJSONArray("events")
-                        if (events != null) for (i in 0 until events.length()) {
-                            val event = events.getJSONObject(i)
-                            val comp = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
-                            val teams = comp.optJSONArray("competitors") ?: continue
-                            var home = "Home"; var away = "Away"
-                            var homeLogo = ""; var awayLogo = ""
-                            var hs = "0"; var ascore = "0"
-                            for (j in 0 until teams.length()) {
-                                val team = teams.getJSONObject(j)
-                                val info = team.optJSONObject("team")
-                                val name = info?.optString("displayName") ?: "Team"
-                                val logo = info?.optString("logo")?.takeIf { it.isNotBlank() && it != "null" }
-                                    ?: info?.optJSONArray("logos")?.optJSONObject(0)?.optString("href", "").orEmpty()
-                                if (team.optString("homeAway") == "home") {
-                                    home = name; homeLogo = logo; hs = team.optString("score", "0")
-                                } else {
-                                    away = name; awayLogo = logo; ascore = team.optString("score", "0")
-                                }
-                            }
-                            val type = comp.optJSONObject("status")?.optJSONObject("type")
-                            val state = type?.optString("state", "pre") ?: "pre"
-                            val detail = type?.optString("shortDetail", "Scheduled") ?: "Scheduled"
-                            fresh.add(Match(event.optString("id"), league, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        conn?.disconnect()
-                    }
-                    fresh
-                }
-            }
-            val fresh = mutableListOf<Match>()
+            val fresh = java.util.concurrent.ConcurrentHashMap<String, Match>()
+
+            // Fetch worldwide scores first so the home screen can render without waiting for every league.
+            var globalConn: HttpURLConnection? = null
             try {
-                // Global ESPN soccer scoreboard covers competitions beyond our curated league list.
-                var globalConn: HttpURLConnection? = null
-                try {
-                    globalConn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard")
-                        .openConnection() as HttpURLConnection
-                    globalConn.connectTimeout = 7000
-                    globalConn.readTimeout = 9000
-                    globalConn.setRequestProperty("Cache-Control", "no-cache")
-                    val globalRoot = JSONObject(globalConn.inputStream.bufferedReader().use { it.readText() })
-                    successfulLeagues.add("all")
-                    fresh.addAll(parseScoreboard(globalRoot, "all"))
-                } catch (_: Exception) {
-                } finally {
-                    globalConn?.disconnect()
-                }
-                pool.invokeAll(tasks).forEach { future -> fresh.addAll(future.get()) }
+                globalConn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard").openConnection() as HttpURLConnection
+                globalConn.connectTimeout = 3500
+                globalConn.readTimeout = 4500
+                globalConn.setRequestProperty("Cache-Control", "no-cache")
+                val root = JSONObject(globalConn.inputStream.bufferedReader().use { it.readText() })
+                parseScoreboard(root, "all").forEach { fresh[it.id] = it }
+                successfulLeagues.add("all")
             } catch (_: Exception) {
-            } finally {
-                pool.shutdownNow()
-            }
-            // Prefer the competition-specific copy when an event appears in both feeds.
-            val uniqueFresh = fresh.distinctBy { it.id }
+            } finally { globalConn?.disconnect() }
+
             runOnUiThread {
-                if (successfulLeagues.isNotEmpty()) {
-                    allMatches.removeAll { successfulLeagues.contains(it.league) || it.id in uniqueFresh.map { m -> m.id }.toSet() }
-                    allMatches.addAll(uniqueFresh)
+                if (fresh.isNotEmpty()) {
+                    val globalMatches = fresh.values.toList()
+                    allMatches.removeAll { it.league == "all" || it.id in fresh.keys }
+                    allMatches.addAll(globalMatches)
+                    renderMatches()
+                    statusText.text = "${allMatches.count { it.state == "in" }} LIVE  •  ${allMatches.size} matches • loading more…"
+                    saveMatchesToCache(allMatches)
+                } else if (allMatches.isEmpty()) {
+                    statusText.text = "Connecting to football scores…"
+                }
+            }
+
+            // Enrich the already-visible list in parallel; this phase no longer blocks first display.
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+            try {
+                val tasks = leagues.map { league ->
+                    java.util.concurrent.Callable {
+                        var conn: HttpURLConnection? = null
+                        try {
+                            conn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard").openConnection() as HttpURLConnection
+                            conn.connectTimeout = 3500
+                            conn.readTimeout = 4500
+                            conn.setRequestProperty("Cache-Control", "no-cache")
+                            val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                            successfulLeagues.add(league)
+                            parseScoreboard(root, league).forEach { fresh[it.id] = it }
+                        } catch (_: Exception) {
+                        } finally { conn?.disconnect() }
+                    }
+                }
+                pool.invokeAll(tasks)
+            } catch (_: Exception) {
+            } finally { pool.shutdownNow() }
+
+            val finalMatches = fresh.values.toList()
+            runOnUiThread {
+                if (successfulLeagues.isNotEmpty() && finalMatches.isNotEmpty()) {
+                    val byId = linkedMapOf<String, Match>()
+                    allMatches.forEach { byId[it.id] = it }
+                    finalMatches.forEach { byId[it.id] = it }
+                    allMatches.clear()
+                    allMatches.addAll(byId.values)
                     renderMatches()
                     statusText.text = "${allMatches.count { it.state == "in" }} LIVE  •  ${allMatches.size} matches"
+                    saveMatchesToCache(allMatches)
                 } else if (allMatches.isEmpty()) {
                     statusText.text = "Live scores unavailable. Check your connection and refresh."
                     matchList.removeAllViews()
                     matchList.addView(TextView(this).apply {
-                        text = "We couldn't reach the live-score provider. This app uses ESPN data, not Supabase. Try again when your connection is stable."
+                        text = "We couldn't reach the live-score provider. Saved scores will appear here when available."
                         setTextColor(muted); textSize = 12f; gravity = Gravity.CENTER
                         setPadding(dp(18), dp(24), dp(18), dp(24))
                         background = rounded(panel, 14)
                     })
                 } else {
-                    statusText.text = "Showing last loaded scores • refresh failed"
+                    statusText.text = "Showing saved scores • refresh unavailable"
                 }
                 refreshInProgress = false
             }
