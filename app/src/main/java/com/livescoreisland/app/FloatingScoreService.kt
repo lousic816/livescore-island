@@ -628,11 +628,11 @@ class FloatingScoreService : Service() {
                             }
                         }
                         if (!item.eventBaselineLoaded) {
-                            item.seenEventIds.addAll(fresh.map { it.first })
+                            item.seenEventIds.addAll(fresh.map { it.id })
                             item.eventBaselineLoaded = true
                         } else if (fresh.isNotEmpty()) {
                             val latest = fresh.last()
-                            val lower = latest.second.lowercase()
+                            val lower = latest.text.lowercase()
                             val scoring = latest.scoring
                             val kind = when {
                                 lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") -> "red"
@@ -646,10 +646,10 @@ class FloatingScoreService : Service() {
                                 else -> null
                             }
                             if (kind != null) {
-                                detectedEvent = kind to latest.second
-                                detectedTeam = latest.third
+                                detectedEvent = kind to latest.text
+                                detectedTeam = latest.team
                             }
-                            item.seenEventIds.addAll(fresh.map { it.first })
+                            item.seenEventIds.addAll(fresh.map { it.id })
                             while (item.seenEventIds.size > 120) item.seenEventIds.remove(item.seenEventIds.first())
                         }
                     }
