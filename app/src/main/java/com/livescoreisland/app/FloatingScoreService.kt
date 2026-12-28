@@ -20,7 +20,7 @@ class FloatingScoreService:Service(){
  override fun onStartCommand(i:Intent?,f:Int,s:Int):Int{
   event=i?.getStringExtra("event")?:event;league=i?.getStringExtra("league")?:league;home=i?.getStringExtra("home")?:home;away=i?.getStringExtra("away")?:away;score=i?.getStringExtra("score")?:score;status=i?.getStringExtra("status")?:status
   val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(this,"scores")else Notification.Builder(this)
-  startForeground(2,b.setContentTitle("LiveScore Island").setContentText("$home $score $away").setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build());attach();poll();return START_NOT_STICKY
+  startForeground(2,b.setContentTitle("Lousic Livescore").setContentText("$home $score $away").setSmallIcon(android.R.drawable.ic_media_play).setOngoing(true).build());attach();poll();return START_NOT_STICKY
  }
  private fun attach(){if(bubble!=null){refresh();return}
   val v=TextView(this).apply{setTextColor(-1);setBackgroundColor(0xEE08264A.toInt());textSize=14f;setPadding(16,12,16,12)}
