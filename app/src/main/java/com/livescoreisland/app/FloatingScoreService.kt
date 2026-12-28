@@ -1,8 +1,14 @@
 package com.livescoreisland.app
 
 import android.app.*
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
@@ -346,6 +352,59 @@ class FloatingScoreService : Service() {
         }
     }
 
+    private inner class GoalFlightView(context: android.content.Context, private val tint: Int) : View(context) {
+        private val trail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = dp(3).toFloat() }
+        private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint; alpha = 65 }
+        private val ball = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val seam = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(25, 40, 55); style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat() }
+        var progress = 0f
+            set(value) { field = value; invalidate() }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val y = height * .5f
+            val start = dp(12).toFloat()
+            val end = width - dp(18).toFloat()
+            val x = start + (end - start) * progress
+            trail.shader = LinearGradient(start, y, x.coerceAtLeast(start + 1f), y,
+                intArrayOf(Color.TRANSPARENT, tint, Color.WHITE), null, Shader.TileMode.CLAMP)
+            canvas.drawLine(start, y, x, y, glow.apply { strokeWidth = dp(9).toFloat() })
+            canvas.drawLine(start, y, x, y, trail)
+            trail.shader = null
+            val radius = dp(6).toFloat()
+            canvas.drawCircle(x, y, radius * 1.8f, glow)
+            canvas.drawCircle(x, y, radius, ball)
+            canvas.save()
+            canvas.translate(x, y)
+            canvas.rotate(progress * 720f)
+            canvas.drawOval(-radius * .48f, -radius, radius * .48f, radius, seam)
+            val seamPath = Path().apply {
+                moveTo(-radius * .85f, -radius * .25f); quadTo(0f, 0f, radius * .85f, radius * .25f)
+                moveTo(-radius * .85f, radius * .25f); quadTo(0f, 0f, radius * .85f, -radius * .25f)
+            }
+            canvas.drawPath(seamPath, seam)
+            canvas.restore()
+        }
+    }
+
+    private fun animateGoalFlight(item: Overlay, root: LinearLayout, token: Int, onEnd: () -> Unit) {
+        val tint = Color.rgb(49, 145, 255)
+        val flight = GoalFlightView(this, tint)
+        root.addView(flight, 0, LinearLayout.LayoutParams(-1, dp(30)))
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 920L
+            addUpdateListener { flight.progress = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (item.eventToken != token || overlays[item.id] !== item) return
+                    root.removeView(flight)
+                    onEnd()
+                }
+            })
+        }
+        animator.start()
+    }
+
     private fun playEventSequence(item: Overlay, rawType: String, detail: String) {
         if (item.eventRunning) return
         val type = rawType.lowercase()
@@ -415,8 +474,12 @@ class FloatingScoreService : Service() {
             handler.postDelayed({ showStage(index + 1) }, step)
         }
         root.animate().cancel()
-        root.animate().scaleX(1.08f).scaleY(1.08f).setDuration(220L).withEndAction {
-            showStage(0)
+        root.animate().scaleX(1.075f).scaleY(1.075f).setDuration(220L).withEndAction {
+            if (type == "goal") {
+                animateGoalFlight(item, root, token) { showStage(0) }
+            } else {
+                showStage(0)
+            }
         }.start()
     }
 
