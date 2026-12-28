@@ -458,6 +458,7 @@ class MainActivity : Activity() {
             var eventsText = "No event timeline is available for this match yet."
             var statsText = "Detailed statistics are not available for this fixture."
             var venueText = ""
+            var lineupsText = "Lineup information is not available for this match yet."
             var failure = ""
             var connection: HttpURLConnection? = null
             try {
@@ -492,6 +493,34 @@ class MainActivity : Activity() {
                     }
                 }
                 if (statLines.isNotEmpty()) statsText = statLines.take(32).joinToString("\n")
+                val playerGroups = root.optJSONObject("boxscore")?.optJSONArray("players")
+                val lineupLines = mutableListOf<String>()
+                if (playerGroups != null) for (i in 0 until playerGroups.length()) {
+                    val group = playerGroups.optJSONObject(i) ?: continue
+                    val teamName = group.optJSONObject("team")?.optString("displayName").orEmpty()
+                    if (teamName.isNotBlank()) lineupLines.add(teamName.uppercase())
+                    val statistics = group.optJSONArray("statistics")
+                    if (statistics != null) for (s in 0 until statistics.length()) {
+                        val statGroup = statistics.optJSONObject(s) ?: continue
+                        val athletes = statGroup.optJSONArray("athletes") ?: continue
+                        for (a in 0 until athletes.length()) {
+                            val player = athletes.optJSONObject(a) ?: continue
+                            val athlete = player.optJSONObject("athlete")
+                            val playerName = athlete?.optString("displayName").orEmpty()
+                            if (playerName.isBlank()) continue
+                            val position = athlete?.optJSONObject("position")?.optString("abbreviation").orEmpty()
+                            val starter = player.optBoolean("starter", false)
+                            val stats = player.optJSONArray("stats")
+                            val statSummary = if (stats != null && stats.length() > 0) {
+                                "  " + (0 until minOf(stats.length(), 4)).joinToString(" · ") { stats.optString(it) }
+                            } else ""
+                            lineupLines.add((if (starter) "XI  " else "SUB  ") + playerName +
+                                (if (position.isNotBlank()) " ($position)" else "") + statSummary)
+                        }
+                    }
+                    lineupLines.add("")
+                }
+                if (lineupLines.isNotEmpty()) lineupsText = lineupLines.take(36).joinToString("\n")
             } catch (_: Exception) {
                 failure = "Match details could not be loaded. Check your connection and try again."
             } finally { connection?.disconnect() }
@@ -502,7 +531,7 @@ class MainActivity : Activity() {
                     section("Venue", venueText.ifBlank { "Venue information not supplied." })
                     section("Events and commentary", eventsText)
                     section("Match statistics", statsText)
-                    section("Lineups and squads", "Lineup information will appear when the provider supplies it.")
+                    section("Lineups and player stats", lineupsText)
                 }
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(blue)
             }
