@@ -185,7 +185,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var pinned by remember { mutableStateOf(setOf<String>()) }
+    var pinned by remember { mutableStateOf(context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).getStringSet("pinned_matches", emptySet())?.toSet() ?: emptySet()) }
     var previousScores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var goalMatch by remember { mutableStateOf<String?>(null) }
     val goalScale by animateFloatAsState(if (goalMatch != null) 1.07f else 1f, spring(), label = "scoreGoal")
@@ -229,6 +229,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             "LIVE" -> match.state == "in"
             "UPCOMING" -> match.state == "pre"
             "FINISHED" -> match.state == "post"
+            "PINNED" -> match.id in pinned
             else -> true
         }) && (query.isBlank() || match.home.contains(query, true) || match.away.contains(query, true) || match.league.contains(query, true))
     }
@@ -268,9 +269,10 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                     modifier = Modifier.clickable { showAnimationLab = !showAnimationLab }.padding(vertical = 7.dp))
                 if (showAnimationLab) {
                     Text("Fake match • no live data changes", color = InkMuted, fontSize = 10.sp)
-                    val demoEvents = listOf("goal" to "GOAL", "yellow" to "YELLOW", "red" to "RED",
-                        "penalty" to "PENALTY", "var" to "VAR", "kickoff" to "KICK-OFF",
-                        "halftime" to "HALF-TIME", "fulltime" to "FULL-TIME")
+                    val demoEvents = listOf("goal" to "GOAL", "goal-away" to "AWAY GOAL",
+                        "yellow" to "YELLOW", "red" to "RED", "penalty" to "PENALTY",
+                        "var" to "VAR", "kickoff" to "KICK-OFF", "halftime" to "HALF-TIME",
+                        "fulltime" to "FULL-TIME")
                     demoEvents.chunked(4).forEach { group ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             group.forEach { (eventType, title) ->
@@ -282,11 +284,12 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                             putExtra("event", "animation-lab-demo")
                                             putExtra("league", "demo")
                                             putExtra("home", "Blue City"); putExtra("away", "Red United")
-                                            putExtra("score", "2 - 1")
+                                            putExtra("score", if (eventType == "goal-away") "2 - 2" else "2 - 1")
                                             putExtra("status", "67′")
                                             putExtra("fake", true)
                                             putExtra("simulate_event", true)
-                                            putExtra("event_type", eventType)
+                                            putExtra("event_team", if (eventType == "goal-away") "away" else "home")
+                                            putExtra("event_type", if (eventType == "goal-away") "goal" else eventType)
                                             putExtra("event_detail", "Demo Player • 67′")
                                         }
                                         if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, demo) else context.startService(demo)
@@ -305,7 +308,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Electric, unfocusedBorderColor = Panel)
             )
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("ALL", "LIVE", "UPCOMING", "FINISHED").forEach { option ->
+                listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "PINNED").forEach { option ->
                     FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .25f), selectedLabelColor = Color.White, labelColor = InkMuted))
                 }
@@ -331,7 +334,9 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
                                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
                                 } else {
-                                    pinned = pinned + match.id
+                                    pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
+                                    context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit()
+                                        .putStringSet("pinned_matches", pinned).apply()
                                     val intent = Intent(context, FloatingScoreService::class.java).apply {
                                         putExtra("event", match.id); putExtra("league", match.leagueCode)
                                         putExtra("home", match.home); putExtra("away", match.away)
