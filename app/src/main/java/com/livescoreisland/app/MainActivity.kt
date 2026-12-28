@@ -180,7 +180,7 @@ class MainActivity : Activity() {
             setPadding(dp(6), dp(7), dp(6), dp(7))
             setBackgroundColor(Color.rgb(8, 19, 33))
         }
-        listOf("●\\nSCORES", "◉\\nLIVE", "▤\\nLEAGUES", "⚙\\nSETTINGS").forEachIndexed { index, title ->
+        listOf("●\nSCORES", "◉\nLIVE", "▤\nLEAGUES", "⚙\nSETTINGS").forEachIndexed { index, title ->
             val item = TextView(this).apply {
                 text = title
                 gravity = Gravity.CENTER
@@ -299,7 +299,7 @@ class MainActivity : Activity() {
         val labels = choices.map { m ->
             (if (m.state == "in") "● LIVE  " else "") + m.home + "  " +
                 m.homeScore + " - " + m.awayScore + "  " + m.away +
-                "\\n" + (leagueNames[m.league] ?: m.league.uppercase()) + " • " + m.detail
+                "\n" + (leagueNames[m.league] ?: m.league.uppercase()) + " • " + m.detail
         }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle("SELECT YOUR MATCH")
             .setItems(labels) { _, which ->
