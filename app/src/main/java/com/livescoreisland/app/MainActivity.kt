@@ -364,7 +364,89 @@ class MainActivity : Activity() {
             }
         }
         card.addView(launch, LinearLayout.LayoutParams(-1, dp(38)))
+        card.setOnClickListener { showMatchCentre(m) }
         return card
+    }
+
+
+    private fun showMatchCentre(m: Match) {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(18))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("MATCH CENTRE")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("CLOSE", null)
+            .create()
+        fun section(title: String, value: String) {
+            body.addView(label(title.uppercase(), 10f, Color.rgb(90, 160, 245), true).apply { setPadding(0, dp(15), 0, dp(5)) })
+            body.addView(label(value, 13f, white, false).apply { setLineSpacing(dp(4).toFloat(), 1f) })
+        }
+        fun header() {
+            body.addView(label(leagueNames[m.league] ?: m.league.uppercase(), 10f, muted, true))
+            body.addView(space(8))
+            body.addView(label(m.home, 18f, white, true))
+            body.addView(label(m.homeScore + " - " + m.awayScore, 28f, white, true))
+            body.addView(label(m.away, 18f, white, true))
+            body.addView(label(m.detail.uppercase(), 11f, if (m.state == "in") Color.rgb(65, 220, 150) else muted, true))
+        }
+        header()
+        section("Match centre", "Loading match events and statistics…")
+        dialog.show()
+        thread(name = "match-centre") {
+            var eventsText = "No event timeline is available for this match yet."
+            var statsText = "Detailed statistics are not available for this fixture."
+            var venueText = ""
+            var failure = ""
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "https://site.api.espn.com/apis/site/v2/sports/soccer/" + m.league + "/summary?event=" + m.id
+                connection = URL(endpoint).openConnection() as HttpURLConnection
+                connection.connectTimeout = 6000
+                connection.readTimeout = 7000
+                val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val competition = root.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
+                venueText = competition?.optJSONObject("venue")?.optString("fullName").orEmpty()
+                val plays = root.optJSONArray("plays")
+                val lines = mutableListOf<String>()
+                if (plays != null) for (i in 0 until plays.length()) {
+                    val play = plays.optJSONObject(i) ?: continue
+                    val description = play.optString("text").ifBlank { play.optJSONObject("type")?.optString("text").orEmpty() }
+                    val clock = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
+                    if (description.isNotBlank()) lines.add(if (clock.isBlank()) description else clock + "  " + description)
+                }
+                if (lines.isNotEmpty()) eventsText = lines.takeLast(20).reversed().joinToString("\n")
+                val teams = root.optJSONObject("boxscore")?.optJSONArray("teams")
+                val statLines = mutableListOf<String>()
+                if (teams != null) for (i in 0 until teams.length()) {
+                    val team = teams.optJSONObject(i) ?: continue
+                    val teamName = team.optJSONObject("team")?.optString("displayName").orEmpty()
+                    if (teamName.isNotBlank()) statLines.add(teamName)
+                    val stats = team.optJSONArray("statistics")
+                    if (stats != null) for (j in 0 until stats.length()) {
+                        val stat = stats.optJSONObject(j) ?: continue
+                        val name = stat.optString("name")
+                        val value = stat.optString("displayValue", stat.optString("value"))
+                        if (name.isNotBlank() && value.isNotBlank()) statLines.add(name + ": " + value)
+                    }
+                }
+                if (statLines.isNotEmpty()) statsText = statLines.take(32).joinToString("\n")
+            } catch (_: Exception) {
+                failure = "Match details could not be loaded. Check your connection and try again."
+            } finally { connection?.disconnect() }
+            runOnUiThread {
+                body.removeAllViews()
+                header()
+                if (failure.isNotBlank()) section("Match details", failure) else {
+                    section("Venue", venueText.ifBlank { "Venue information not supplied." })
+                    section("Events and commentary", eventsText)
+                    section("Match statistics", statsText)
+                    section("Lineups and squads", "Lineup information will appear when the provider supplies it.")
+                }
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(blue)
+            }
+        }
     }
 
     private fun teamLogo(url: String): ImageView {
