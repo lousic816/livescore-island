@@ -1,7 +1,7 @@
 name: Build Lousic Livescore APK
 on:
   push:
-    branches: [ main ]
+    branches: [ main, sportradar-appwrite-integration ]
   workflow_dispatch:
 permissions:
   contents: read
