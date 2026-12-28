@@ -513,13 +513,18 @@ class MainActivity : Activity() {
             setPadding(dp(2), dp(2), dp(2), dp(2))
         }
         if (url.isBlank()) return image
+        synchronized(crestCache) {
+            crestCache[url]?.let { image.setImageBitmap(it); return image }
+        }
         thread(name = "team-crest") {
             var connection: HttpURLConnection? = null
+            var bitmap: android.graphics.Bitmap? = null
             try {
                 connection = URL(url).openConnection() as HttpURLConnection
                 connection.connectTimeout = 5000
                 connection.readTimeout = 5000
-                val bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                if (bitmap != null) synchronized(crestCache) { crestCache[url] = bitmap!! }
                 if (bitmap != null) runOnUiThread { image.setImageBitmap(bitmap) }
             } catch (_: Exception) {
             } finally { connection?.disconnect() }
