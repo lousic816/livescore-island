@@ -42,98 +42,159 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome() {
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(20)) }
-
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        brand.addView(label("LOUSIC", 13f, blue, true))
-        brand.addView(label("LIVESCORE", 25f, white, true))
-        header.addView(brand)
-        val livePill = TextView(this).apply { text = "●  LIVE SCORES"; setTextColor(Color.rgb(140, 205, 255)); textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(11), dp(8), dp(11), dp(8)); background = rounded(Color.rgb(14, 48, 82), 40) }
-        header.addView(livePill)
-        content.addView(header)
-        content.addView(space(20))
-
-        val intro = label("The world of football. Live.", 19f, white, true)
-        content.addView(intro)
-        content.addView(label("Scores, fixtures and match updates in one place.", 12f, muted, false))
-        content.addView(space(18))
-
-        val hero = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(Color.rgb(14, 54, 101), 18)
+            setBackgroundColor(bg)
         }
-        val heroTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        heroTop.addView(label("MATCH CENTRE", 11f, Color.rgb(180, 215, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
-        heroTop.addView(label("●  LIVE & UPCOMING", 9f, Color.rgb(195, 225, 255), true))
-        hero.addView(heroTop)
-        hero.addView(space(12))
-        hero.addView(label("Follow every moment.", 21f, white, true))
-        hero.addView(space(4))
-        hero.addView(label("Choose a match below to launch your floating scoreboard.", 12f, Color.rgb(210, 226, 245), false))
-        hero.addView(space(14))
-        val jump = actionButton("EXPLORE MATCHES", true) { scroll.smoothScrollTo(0, matchList.top) }
-        hero.addView(jump, LinearLayout.LayoutParams(-1, dp(42)))
-        content.addView(hero)
-        content.addView(space(22))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(18))
+        }
 
-        val section = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val sectionTitle = label("Today's matches", 19f, white, true)
-        section.addView(sectionTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        refreshButton = label("↻  REFRESH", 11f, Color.rgb(115, 180, 255), true)
-        refreshButton.setPadding(dp(8), dp(8), dp(4), dp(8))
-        refreshButton.setOnClickListener { loadMatches() }
-        section.addView(refreshButton)
-        content.addView(section)
-        statusText = label("Loading scores…", 11f, muted, false)
-        content.addView(statusText)
-        content.addView(space(12))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        titleBlock.addView(label("FOOTBALL", 10f, Color.rgb(105, 174, 255), true))
+        titleBlock.addView(label("Scores", 27f, white, true))
+        header.addView(titleBlock)
+        refreshButton = label("↻", 25f, white, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(panel, 14)
+            setPadding(dp(13), dp(5), dp(13), dp(5))
+            setOnClickListener { loadMatches() }
+        }
+        header.addView(refreshButton)
+        content.addView(header)
+        content.addView(space(14))
 
-        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val dateStrip = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val dates = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("YESTERDAY", "TODAY", "TOMORROW").forEach { day ->
+            val item = TextView(this).apply {
+                text = day
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(if (day == "TODAY") white else muted)
+                background = rounded(if (day == "TODAY") blue else panel, 22)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+            }
+            val lp = LinearLayout.LayoutParams(-2, -2)
+            lp.rightMargin = dp(8)
+            dates.addView(item, lp)
+        }
+        dateStrip.addView(dates)
+        content.addView(dateStrip)
+        content.addView(space(16))
+
+        val filters = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("ALL", "LIVE", "UPCOMING", "FINISHED").forEach { f ->
             val chip = TextView(this).apply {
-                text = f; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(13), dp(9), dp(13), dp(9))
-                background = rounded(if (activeFilter == f) blue else panel, 30)
-                setTextColor(white); tag = f
-                setOnClickListener { activeFilter = f; renderMatches() }
+                text = if (f == "LIVE") "●  LIVE" else f
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(dp(15), dp(9), dp(15), dp(9))
+                setTextColor(if (activeFilter == f) white else muted)
+                background = rounded(if (activeFilter == f) blue else panel, 22)
+                setOnClickListener {
+                    activeFilter = f
+                    for (i in 0 until filterRow.childCount) {
+                        val child = filterRow.getChildAt(i) as TextView
+                        val key = if (child.text.toString().contains("LIVE")) "LIVE" else child.text.toString()
+                        child.background = rounded(if (key == f) blue else panel, 22)
+                        child.setTextColor(if (key == f) white else muted)
+                    }
+                    renderMatches()
+                }
             }
-            val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(7); filters.addView(chip, lp)
+            val lp = LinearLayout.LayoutParams(-2, -2)
+            lp.rightMargin = dp(7)
+            filterRow.addView(chip, lp)
         }
+        filters.addView(filterRow)
         content.addView(filters)
-        content.addView(space(12))
+        content.addView(space(16))
+
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        section.addView(label("Matches", 19f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        statusText = label("Connecting to live scores…", 10f, muted, false)
+        section.addView(statusText)
+        content.addView(section)
+        content.addView(space(10))
+
         matchList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(matchList)
-
-        val note = label("Match data provided by ESPN. Coverage and update times may vary.", 10f, muted, false)
-        note.setPadding(0, dp(18), 0, dp(8))
-        content.addView(note)
+        val loading = TextView(this).apply {
+            text = "Loading today's football…"
+            textSize = 12f
+            setTextColor(muted)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(34), 0, dp(34))
+        }
+        matchList.addView(loading)
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(9), dp(8), dp(9))
-            setBackgroundColor(Color.rgb(9, 23, 40))
+            setPadding(dp(6), dp(7), dp(6), dp(7))
+            setBackgroundColor(Color.rgb(8, 19, 33))
         }
-        listOf("⌂\nHOME", "◷\nMATCHES", "◎\nSCORES", "⚙\nSETTINGS").forEachIndexed { index, title ->
+        listOf("●\\nSCORES", "◉\\nLIVE", "▤\\nLEAGUES", "⚙\\nSETTINGS").forEachIndexed { index, title ->
             val item = TextView(this).apply {
-                text = title; gravity = Gravity.CENTER; textSize = 10f; setLineSpacing(dp(3).toFloat(), 1f)
+                text = title
+                gravity = Gravity.CENTER
+                textSize = 10f
+                setLineSpacing(dp(3).toFloat(), 1f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (index == 0) Color.rgb(100, 175, 255) else muted)
                 setOnClickListener {
-                    if (index == 1 || index == 2) scroll.smoothScrollTo(0, matchList.top)
-                    if (index == 3) showSettings()
+                    when (index) {
+                        0 -> { activeFilter = "ALL"; renderMatches() }
+                        1 -> { activeFilter = "LIVE"; renderMatches() }
+                        2 -> showCompetitions()
+                        3 -> showSettings()
+                    }
                 }
             }
             bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
         }
         page.addView(bottom)
         setContentView(page)
+    }
+
+    private fun showCompetitions() {
+        val names = leagues.map { leagueNames[it] ?: it.uppercase() }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Competitions")
+            .setItems(names) { _, which ->
+                val chosen = leagues[which]
+                val matches = allMatches.filter { it.league == chosen }
+                matchList.removeAllViews()
+                if (matches.isEmpty()) {
+                    matchList.addView(label("No fixtures available for this competition right now.", 12f, muted, false))
+                } else {
+                    matches.forEach { matchList.addView(matchCard(match)); matchList.addView(space(8)) }
+                }
+                statusText.text = leagueNames[chosen] ?: chosen.uppercase()
+            }
+            .setPositiveButton("Close", null)
+            .show()
     }
 
     private fun showSettings() {
@@ -148,43 +209,80 @@ class MainActivity : Activity() {
     }
 
     private fun loadMatches() {
-        statusText.text = "Updating fixtures and scores…"
+        statusText.text = "Updating…"
         refreshButton.isEnabled = false
-        thread {
-            val fresh = mutableListOf<Match>()
-            leagues.forEach { league ->
-                try {
-                    val conn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard").openConnection() as HttpURLConnection
-                    conn.connectTimeout = 9000; conn.readTimeout = 9000
-                    val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val events = root.optJSONArray("events")
-                    if (events != null) for (i in 0 until events.length()) {
-                        val event = events.getJSONObject(i)
-                        val comp = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
-                        val teams = comp.optJSONArray("competitors") ?: continue
-                        var home = "Home"; var away = "Away"; var homeLogo = ""; var awayLogo = ""; var hs = "0"; var ascore = "0"
-                        for (j in 0 until teams.length()) {
-                            val team = teams.getJSONObject(j)
-                            val teamInfo = team.optJSONObject("team")
-                            val name = teamInfo?.optString("displayName") ?: "Team"
-                            val logo = teamInfo?.optString("logo")?.takeIf { it.isNotBlank() && it != "null" }
-                                ?: teamInfo?.optJSONArray("logos")?.optJSONObject(0)?.optString("href", "").orEmpty()
-                            if (team.optString("homeAway") == "home") { home = name; homeLogo = logo; hs = team.optString("score", "0") }
-                            else { away = name; awayLogo = logo; ascore = team.optString("score", "0") }
+        // Keep existing scores visible while refreshing; fetch competitions concurrently.
+        thread(name = "score-loader") {
+            val pool = java.util.concurrent.Executors.newFixedThreadPool(5)
+            val tasks = leagues.map { league ->
+                java.util.concurrent.Callable {
+                    val fresh = mutableListOf<Match>()
+                    var conn: HttpURLConnection? = null
+                    try {
+                        conn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard")
+                            .openConnection() as HttpURLConnection
+                        conn.connectTimeout = 5000
+                        conn.readTimeout = 5000
+                        conn.setRequestProperty("Cache-Control", "no-cache")
+                        val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                        val events = root.optJSONArray("events")
+                        if (events != null) for (i in 0 until events.length()) {
+                            val event = events.getJSONObject(i)
+                            val comp = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
+                            val teams = comp.optJSONArray("competitors") ?: continue
+                            var home = "Home"; var away = "Away"
+                            var homeLogo = ""; var awayLogo = ""
+                            var hs = "0"; var ascore = "0"
+                            for (j in 0 until teams.length()) {
+                                val team = teams.getJSONObject(j)
+                                val info = team.optJSONObject("team")
+                                val name = info?.optString("displayName") ?: "Team"
+                                val logo = info?.optString("logo")?.takeIf { it.isNotBlank() && it != "null" }
+                                    ?: info?.optJSONArray("logos")?.optJSONObject(0)?.optString("href", "").orEmpty()
+                                if (team.optString("homeAway") == "home") {
+                                    home = name; homeLogo = logo; hs = team.optString("score", "0")
+                                } else {
+                                    away = name; awayLogo = logo; ascore = team.optString("score", "0")
+                                }
+                            }
+                            val type = comp.optJSONObject("status")?.optJSONObject("type")
+                            val state = type?.optString("state", "pre") ?: "pre"
+                            val detail = type?.optString("shortDetail", "Scheduled") ?: "Scheduled"
+                            fresh.add(Match(event.optString("id"), league, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
                         }
-                        val type = comp.optJSONObject("status")?.optJSONObject("type")
-                        val state = type?.optString("state", "pre") ?: "pre"
-                        val detail = type?.optString("shortDetail", "Scheduled") ?: "Scheduled"
-                        fresh.add(Match(event.optString("id"), league, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
+                    } catch (_: Exception) {
+                    } finally {
+                        conn?.disconnect()
                     }
-                    conn.disconnect()
-                } catch (_: Exception) { }
+                    fresh
+                }
+            }
+            val fresh = mutableListOf<Match>()
+            try {
+                pool.invokeAll(tasks).forEach { future -> fresh.addAll(future.get()) }
+            } catch (_: Exception) {
+            } finally {
+                pool.shutdownNow()
             }
             runOnUiThread {
-                allMatches.clear(); allMatches.addAll(fresh)
+                if (fresh.isNotEmpty()) {
+                    allMatches.clear()
+                    allMatches.addAll(fresh)
+                    renderMatches()
+                    statusText.text = "${fresh.count { it.state == "in" }} LIVE  •  ${fresh.size} matches"
+                } else if (allMatches.isEmpty()) {
+                    statusText.text = "Live scores unavailable. Check your connection and refresh."
+                    matchList.removeAllViews()
+                    matchList.addView(TextView(this).apply {
+                        text = "We couldn't reach the live-score provider. This app uses ESPN data, not Supabase. Try again when your connection is stable."
+                        setTextColor(muted); textSize = 12f; gravity = Gravity.CENTER
+                        setPadding(dp(18), dp(24), dp(18), dp(24))
+                        background = rounded(panel, 14)
+                    })
+                } else {
+                    statusText.text = "Showing last loaded scores • refresh failed"
+                }
                 refreshButton.isEnabled = true
-                statusText.text = if (fresh.isEmpty()) "No matches available right now. Pull refresh to try again." else "${fresh.size} matches found across ${leagues.size} competitions"
-                renderMatches()
             }
         }
     }
