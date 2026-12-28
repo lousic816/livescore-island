@@ -98,19 +98,19 @@ class FloatingScoreService : Service() {
     private fun attach(item: Overlay) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setPadding(dp(5), dp(3), dp(5), dp(3))
             background = rounded(0xF20A1D35.toInt(), 11)
             elevation = dp(9).toFloat()
         }
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val p = WindowManager.LayoutParams(
-            dp(158), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            dp(144), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(166)).coerceAtLeast(dp(4))
+            x = (resources.displayMetrics.widthPixels - dp(150)).coerceAtLeast(dp(4))
             y = dp(110 + overlays.size * 88)
         }
         item.params = p
@@ -147,19 +147,18 @@ class FloatingScoreService : Service() {
             else -> item.detail.ifBlank { "SCHEDULED" }.uppercase()
         }
         top.addView(label(statusText, 8f, if(live) Color.rgb(72,220,150) else Color.rgb(155,185,215), true),
-            LinearLayout.LayoutParams(0, dp(19), 1f))
-        top.addView(label("×", 18f, white, true).apply {
-            gravity=Gravity.CENTER; setPadding(dp(7),0,dp(3),0); setOnClickListener { remove(item.id) }
+            LinearLayout.LayoutParams(0, dp(15), 1f))
+        top.addView(label("×", 16f, white, true).apply {
+            gravity=Gravity.CENTER; setPadding(dp(5),0,dp(2),0); setOnClickListener { remove(item.id) }
         })
         root.addView(top)
         val scoreRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
-        scoreRow.addView(label(item.homeScore, 15f, white, true))
-        scoreRow.addView(label("  :  ", 12f, Color.LTGRAY, true))
-        scoreRow.addView(label(item.awayScore, 15f, white, true))
+        scoreRow.addView(label(item.homeScore, 13f, white, true))
+        scoreRow.addView(label(" : ", 11f, Color.LTGRAY, true))
+        scoreRow.addView(label(item.awayScore, 13f, white, true))
         root.addView(scoreRow)
         if (item.expanded) {
             root.addView(teamRow(item.home, item.homeLogo))
-            root.addView(label("vs", 7f, Color.LTGRAY).apply { gravity=Gravity.CENTER })
             root.addView(teamRow(item.away, item.awayLogo))
         }
     }
@@ -173,13 +172,13 @@ class FloatingScoreService : Service() {
                 background = rounded(0xFF16304A.toInt(), 5)
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }
-            addView(crest, LinearLayout.LayoutParams(dp(19), dp(19)))
-            addView(label(name, 9f, white, true).apply {
+            addView(crest, LinearLayout.LayoutParams(dp(15), dp(15)))
+            addView(label(name, 8f, white, true).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setPadding(dp(5), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, dp(22), 1f))
+            }, LinearLayout.LayoutParams(0, dp(17), 1f))
             loadCrest(logoUrl, crest)
         }
 
