@@ -137,147 +137,123 @@ private fun formatKickoffForDevice(utcDate: String): String {
     }
     return ""
 }
-private const val APPWRITE_ENDPOINT = "https://fra.cloud.appwrite.io/v1"
-private const val APPWRITE_PROJECT_ID = "6b327cb4003d4b559d21"
-private const val APPWRITE_FUNCTION_ID = "lousic-live-scores"
-
-private fun callLousicScoresFunction(path: String): JSONObject {
+private fun fetchEspnJson(url: String): JSONObject {
     var connection: HttpURLConnection? = null
     try {
-        val url = URL("$APPWRITE_ENDPOINT/functions/$APPWRITE_FUNCTION_ID/executions")
-        connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 12000
-            readTimeout = 25000
-            doOutput = true
-            setRequestProperty("X-Appwrite-Project", APPWRITE_PROJECT_ID)
-            setRequestProperty("Content-Type", "application/json")
+        connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 7000
+            readTimeout = 9000
             setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+            setRequestProperty("Referer", "https://www.espn.com/")
         }
-        val request = JSONObject().put("async", false).put("method", "GET").put("path", path)
-        connection.outputStream.use { it.write(request.toString().toByteArray(Charsets.UTF_8)) }
-        val httpStatus = connection.responseCode
-        val stream = if (httpStatus in 200..299) connection.inputStream else connection.errorStream
-        val raw = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (httpStatus !in 200..299) throw IllegalStateException("Appwrite request failed (HTTP $httpStatus)")
-        val execution = JSONObject(raw)
-        val functionStatus = execution.optInt("statusCode", 200)
-        val responseBody = execution.optString("responseBody")
-        if (functionStatus !in 200..299 || responseBody.isBlank()) {
-            throw IllegalStateException("Lousic live-data service returned HTTP $functionStatus")
-        }
-        val payload = JSONObject(responseBody)
-        if (!payload.optBoolean("ok", false)) {
-            throw IllegalStateException(payload.optString("error", "Live-data service returned an error"))
-        }
-        return payload.optJSONObject("data") ?: JSONObject()
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IllegalStateException("ESPN returned HTTP $status")
+        return JSONObject(body)
     } finally {
         connection?.disconnect()
     }
 }
 
-private fun statusState(status: JSONObject): String {
-    val value = (status.optString("status") + " " + status.optString("match_status")).lowercase()
-    return when {
-        listOf("live", "inprogress", "in_progress", "1st_half", "2nd_half", "overtime", "halftime", "break").any { value.contains(it) } -> "in"
-        listOf("closed", "ended", "finished", "after_extra_time", "after_penalties").any { value.contains(it) } -> "post"
-        else -> "pre"
-    }
-}
-
-private fun statusDetail(status: JSONObject, state: String): String {
-    val matchStatus = status.optString("match_status").lowercase()
-    val clock = status.optJSONObject("clock")?.optString("played").orEmpty()
-    val minute = Regex("""PT(?:(\d+)H)?(?:(\d+)M)?""").find(clock)?.let {
-        val hours = it.groupValues[1].toIntOrNull() ?: 0
-        val minutes = it.groupValues[2].toIntOrNull() ?: 0
-        (hours * 60 + minutes).takeIf { n -> n > 0 }?.let { n -> "$n′" }
-    } ?: clock.takeIf { it.isNotBlank() }
-    return when {
-        state == "post" -> "FT"
-        state == "pre" -> "Scheduled"
-        matchStatus.contains("halftime") || matchStatus.contains("half_time") -> "HT"
-        matchStatus.contains("1st_half") -> minute ?: "1st Half"
-        matchStatus.contains("2nd_half") -> minute ?: "2nd Half"
-        matchStatus.contains("extra") -> minute ?: "Extra Time"
-        matchStatus.contains("penalt") -> "Penalties"
-        else -> minute ?: "LIVE"
-    }
-}
-
-private fun parseSportradarMatches(root: JSONObject): List<LiveMatch> {
-    val summaries = root.optJSONArray("summaries") ?: return emptyList()
+private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: String): List<LiveMatch> {
+    val events = root.optJSONArray("events") ?: return emptyList()
     val result = mutableListOf<LiveMatch>()
-    for (i in 0 until summaries.length()) {
-        val item = summaries.optJSONObject(i) ?: continue
-        val event = item.optJSONObject("sport_event") ?: continue
-        val status = item.optJSONObject("sport_event_status") ?: JSONObject()
-        val competitors = event.optJSONArray("competitors") ?: continue
+    for (i in 0 until events.length()) {
+        val event = events.optJSONObject(i) ?: continue
+        val id = event.optString("id")
+        if (id.isBlank()) continue
+        val competition = event.optJSONArray("competitions")?.optJSONObject(0) ?: JSONObject()
+        val competitors = competition.optJSONArray("competitors") ?: continue
         var home: JSONObject? = null
         var away: JSONObject? = null
         for (j in 0 until competitors.length()) {
             val competitor = competitors.optJSONObject(j) ?: continue
-            when (competitor.optString("qualifier").lowercase()) {
+            when (competitor.optString("homeAway")) {
                 "home" -> home = competitor
                 "away" -> away = competitor
             }
         }
         val h = home ?: continue
         val a = away ?: continue
-        val context = event.optJSONObject("sport_event_context") ?: JSONObject()
-        val competition = context.optJSONObject("competition") ?: context.optJSONObject("tournament")
-            ?: context.optJSONObject("category") ?: JSONObject()
-        val categoryName = context.optJSONObject("category")?.optString("name").orEmpty()
-        val competitionName = competition.optString("name").ifBlank { "FOOTBALL" }
-        val league = if (categoryName.isNotBlank() && !competitionName.contains(categoryName, true)) "$categoryName • $competitionName" else competitionName
-        val id = event.optString("id")
-        if (id.isBlank()) continue
-        val state = statusState(status)
-        result.add(LiveMatch(
-            id, competition.optString("id").ifBlank { league }, league.uppercase(),
-            h.optString("name", "Home"), a.optString("name", "Away"),
-            status.optInt("home_score", 0), status.optInt("away_score", 0),
-            statusDetail(status, state), state, "", "",
-            formatKickoffForDevice(event.optString("start_time"))
-        ))
+        val homeTeam = h.optJSONObject("team") ?: JSONObject()
+        val awayTeam = a.optJSONObject("team") ?: JSONObject()
+        val statusType = competition.optJSONObject("status")?.optJSONObject("type")
+            ?: event.optJSONObject("status")?.optJSONObject("type") ?: JSONObject()
+        val state = when (statusType.optString("state")) {
+            "in" -> "in"
+            "post" -> "post"
+            else -> "pre"
+        }
+        val detail = when (state) {
+            "in" -> statusType.optString("shortDetail").ifBlank { statusType.optString("detail").ifBlank { "LIVE" } }
+            "post" -> statusType.optString("shortDetail").ifBlank { "FT" }
+            else -> statusType.optString("shortDetail").ifBlank { "Scheduled" }
+        }
+        result.add(
+            LiveMatch(
+                id, leagueCode, leagueName,
+                homeTeam.optString("displayName").ifBlank { homeTeam.optString("name", "Home") },
+                awayTeam.optString("displayName").ifBlank { awayTeam.optString("name", "Away") },
+                h.optString("score").toIntOrNull() ?: 0,
+                a.optString("score").toIntOrNull() ?: 0,
+                detail, state,
+                homeTeam.optString("logo"), awayTeam.optString("logo"),
+                formatKickoffForDevice(event.optString("date"))
+            )
+        )
     }
-    return result.distinctBy { it.id }
-        .sortedWith(compareBy<LiveMatch>({ when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.detail }))
+    return result
 }
 
 private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers.IO) {
-    // The daily summaries feed includes scheduled, in-progress and completed fixtures,
-    // unlike schedules/live/summaries.json which is live-only.
-    val todayUtc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }.format(Date())
-    parseSportradarMatches(callLousicScoresFunction("/?feed=daily&date=$todayUtc"))
+    val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    val executor = Executors.newFixedThreadPool(8)
+    try {
+        val requests = competitions.map { (code, name) ->
+            executor.submit<List<LiveMatch>> {
+                try {
+                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$today&limit=100"
+                    parseEspnMatches(fetchEspnJson(url), code, name)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+        }
+        requests.flatMap { future ->
+            try { future.get(12, TimeUnit.SECONDS) } catch (_: Exception) { emptyList() }
+        }.distinctBy { it.id }
+            .sortedWith(compareBy<LiveMatch>({ when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.kickoffTime }))
+    } finally {
+        executor.shutdownNow()
+    }
 }
 
 private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withContext(Dispatchers.IO) {
     try {
-        val root = callLousicScoresFunction("/?feed=match&matchId=${match.id}&league=${match.leagueCode}")
-        val timeline = root.optJSONArray("timeline") ?: root.optJSONArray("events") ?: return@withContext emptyList()
+        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${match.leagueCode}/summary?event=${match.id}"
+        val root = fetchEspnJson(url)
+        val plays = root.optJSONArray("plays") ?: return@withContext emptyList()
         buildList {
-            for (i in 0 until timeline.length()) {
-                val event = timeline.optJSONObject(i) ?: continue
-                val description = event.optString("comment").ifBlank {
-                    event.optString("description").ifBlank { event.optString("type") }
+            for (i in 0 until plays.length()) {
+                val play = plays.optJSONObject(i) ?: continue
+                val description = play.optString("text").ifBlank {
+                    play.optJSONObject("type")?.optString("text").orEmpty()
                 }
                 if (description.isBlank()) continue
-                val kindText = (event.optString("type") + " " + description).lowercase()
+                val lower = description.lowercase()
                 val kind = when {
-                    kindText.contains("goal") -> "GOAL"
-                    kindText.contains("red card") -> "RED CARD"
-                    kindText.contains("yellow card") -> "YELLOW CARD"
-                    kindText.contains("penalty") -> "PENALTY"
-                    kindText.contains("var") -> "VAR"
+                    lower.contains("goal") -> "GOAL"
+                    lower.contains("red card") || lower.contains("sent off") -> "RED CARD"
+                    lower.contains("yellow card") || lower.contains("booked") -> "YELLOW CARD"
+                    lower.contains("penalty") -> "PENALTY"
+                    lower.contains("var") -> "VAR"
                     else -> "EVENT"
                 }
-                val eventMinute = event.optString("match_clock").ifBlank {
-                    event.optString("match_time").takeIf { it.isNotBlank() }?.plus("′").orEmpty()
-                }
-                add(MatchEvent(event.optString("id", i.toString()), eventMinute, description, kind))
+                val minute = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
+                add(MatchEvent(play.optString("id", i.toString()), minute, description, kind))
             }
         }.takeLast(30).reversed()
     } catch (_: Exception) { emptyList() }
