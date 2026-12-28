@@ -131,10 +131,13 @@ private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
                 val a = away ?: continue
                 val statusType = competition.optJSONObject("status")?.optJSONObject("type")
                 val state = statusType?.optString("state", "pre") ?: "pre"
-                val detail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() }
+                val sourceDetail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() }
                     ?: statusType?.optString("detail")?.takeIf { it.isNotBlank() }
                     ?: if (state == "post") "FT" else "Scheduled"
                 val kickoffTime = formatKickoffForDevice(event.optString("date"))
+                // ESPN's pre-match detail can contain a fixed EST/ET label. Never show
+                // that source string: the separate kickoffTime is formatted in the device zone.
+                val detail = if (state == "pre") "Scheduled" else sourceDetail
                 add(
                     LiveMatch(
                         event.optString("id"), code, title,
@@ -334,7 +337,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                         putExtra("home", match.home); putExtra("away", match.away)
                                         putExtra("homeLogo", match.homeLogo); putExtra("awayLogo", match.awayLogo)
                                         putExtra("score", "${match.homeScore} - ${match.awayScore}")
-                                        putExtra("status", match.detail); putExtra("fake", false)
+                                        putExtra("status", match.detail); putExtra("kickoffTime", match.kickoffTime); putExtra("fake", false)
                                     }
                                     if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
                                 }
