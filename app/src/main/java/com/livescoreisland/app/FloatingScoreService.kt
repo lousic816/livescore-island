@@ -272,15 +272,15 @@ class FloatingScoreService : Service() {
         }
         if (item.expanded) {
             val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            scoreRow.addView(label(shortName(item.home), 10f, Color.rgb(205, 222, 240), true),
+            scoreRow.addView(label(shortName(item.home), 10f, Color.rgb(45, 61, 80), true),
                 LinearLayout.LayoutParams(0, dp(24), 1f))
-            scoreRow.addView(label(item.homeScore + " : " + item.awayScore, 16f, white, true).apply { gravity = Gravity.CENTER })
-            scoreRow.addView(label(shortName(item.away), 10f, Color.rgb(205, 222, 240), true).apply { gravity = Gravity.RIGHT },
+            scoreRow.addView(label(item.homeScore + " : " + item.awayScore, 16f, Color.rgb(20, 34, 52), true).apply { gravity = Gravity.CENTER })
+            scoreRow.addView(label(shortName(item.away), 10f, Color.rgb(45, 61, 80), true).apply { gravity = Gravity.RIGHT },
                 LinearLayout.LayoutParams(0, dp(24), 1f))
             root.addView(scoreRow)
             root.addView(teamRow(item.home, item.homeLogo))
             root.addView(teamRow(item.away, item.awayLogo))
-            root.addView(label("TAP TO COLLAPSE  •  DRAG TO MOVE", 7f, Color.rgb(120, 151, 181), true).apply {
+            root.addView(label("TAP TO MINIMISE  •  DRAG TO MOVE", 8f, Color.rgb(105, 120, 138), true).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
             })
 
@@ -321,7 +321,7 @@ class FloatingScoreService : Service() {
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }
             addView(crest, LinearLayout.LayoutParams(dp(15), dp(15)))
-            addView(label(name, 8f, white, true).apply {
+            addView(label(name, 8f, Color.rgb(35, 50, 68), true).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
