@@ -457,9 +457,15 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         }
         selected?.let { match ->
             LaunchedEffect(match.id) {
-                eventsLoading = true
-                selectedEvents = fetchMatchEvents(match)
-                eventsLoading = false
+                var firstLoad = true
+                while (true) {
+                    if (firstLoad) eventsLoading = true
+                    val latestEvents = fetchMatchEvents(match)
+                    if (latestEvents.isNotEmpty()) selectedEvents = latestEvents
+                    eventsLoading = false
+                    firstLoad = false
+                    delay(5000)
+                }
             }
             Dialog(onDismissRequest = { selected = null }) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp)) {
