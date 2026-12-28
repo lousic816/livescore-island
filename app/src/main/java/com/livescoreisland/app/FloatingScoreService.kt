@@ -30,6 +30,7 @@ class FloatingScoreService : Service() {
     private val white = Color.WHITE
     private val maxOverlays = 5
     private val crestCache = ConcurrentHashMap<String, Bitmap>()
+    private var closeTarget: TextView? = null
 
     private data class Overlay(
         val id: String, val league: String, var home: String, var away: String,
@@ -63,7 +64,7 @@ class FloatingScoreService : Service() {
             existing.awayScore = intent?.getStringExtra("score")?.substringAfter(" - ") ?: existing.awayScore
             existing.detail = intent?.getStringExtra("status") ?: existing.detail
             existing.state = stateFrom(existing.detail, existing.state)
-            if (intent?.getBooleanExtra("simulate_goal", false) == true) {
+            if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
                 existing.eventBanner = intent.getStringExtra("status") ?: "GOAL!"
                 val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
                 existing.homeScore = updatedScore.getOrNull(0) ?: existing.homeScore
@@ -87,7 +88,7 @@ class FloatingScoreService : Service() {
             intent?.getStringExtra("status").orEmpty(),
             stateFrom(intent?.getStringExtra("status").orEmpty(), "pre"),
             fake = intent?.getBooleanExtra("fake", false) == true,
-            eventBanner = if (intent?.getBooleanExtra("simulate_goal", false) == true) intent.getStringExtra("status") else null
+            eventBanner = if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) intent.getStringExtra("status") else null
         )
         overlays[id] = item
         attach(item)
@@ -132,17 +133,23 @@ class FloatingScoreService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx=(e.rawX-downX).toInt(); val dy=(e.rawY-downY).toInt()
                         if (kotlin.math.abs(dx)>slop || kotlin.math.abs(dy)>slop) dragging=true
-                        if (dragging) { p.x=(sx+dx).coerceAtLeast(0); p.y=(sy+dy).coerceAtLeast(0); try { wm.updateViewLayout(root,p) } catch (_:Exception) {} }
+                        if (dragging) { p.x=(sx+dx).coerceAtLeast(0); p.y=(sy+dy).coerceAtLeast(0); try { wm.updateViewLayout(root,p) } catch (_:Exception) {}; showCloseTarget() }
                         return true
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (!dragging) {
+                        if (dragging && p.y > resources.displayMetrics.heightPixels - dp(190)) {
+                            hideCloseTarget()
+                            remove(item.id)
+                        } else if (!dragging) {
+                            hideCloseTarget()
                             item.expanded = !item.expanded
                             root.animate().cancel()
                             root.animate().scaleX(0.92f).scaleY(0.92f).alpha(0.82f).setDuration(85L).withEndAction {
                                 render(item)
                                 root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150L).start()
                             }.start()
+                        } else {
+                            hideCloseTarget()
                         }
                         return true
                     }
@@ -153,6 +160,32 @@ class FloatingScoreService : Service() {
         try { wm.addView(root, p) } catch (_: Exception) { overlays.remove(item.id); return }
         render(item)
         root.alpha=0f; root.animate().alpha(1f).setDuration(220).start()
+    }
+
+
+    private fun showCloseTarget() {
+        if (closeTarget != null) return
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val target = TextView(this).apply {
+            text = "×   RELEASE TO CLOSE"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(170, 48, 58), 28)
+            elevation = dp(12).toFloat()
+        }
+        val params = WindowManager.LayoutParams(
+            dp(190), dp(52), type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; y = dp(28) }
+        try { wm.addView(target, params); closeTarget = target } catch (_: Exception) { closeTarget = null }
+    }
+
+    private fun hideCloseTarget() {
+        closeTarget?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        closeTarget = null
     }
 
     private fun shortName(name: String): String {
@@ -336,6 +369,7 @@ class FloatingScoreService : Service() {
     }
 
     override fun onDestroy() {
+        hideCloseTarget()
         overlays.values.toList().forEach { item ->
             item.pollVersion++
             item.view?.let { try { wm.removeView(it) } catch (_: Exception) {} }
