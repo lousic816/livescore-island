@@ -339,7 +339,27 @@ class MainActivity : Activity() {
             val type = comp.optJSONObject("status")?.optJSONObject("type")
             val state = type?.optString("state", "pre") ?: "pre"
             val detail = type?.optString("shortDetail", "Scheduled") ?: "Scheduled"
-            fresh.add(Match(event.optString("id"), league, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
+            // The worldwide feed includes the actual competition code in its event links.
+            var eventLeague = league
+            val links = event.optJSONArray("links")
+            if (links != null) for (k in 0 until links.length()) {
+                val href = links.optJSONObject(k)?.optString("href").orEmpty()
+                val marker = "/league/"
+                if (href.contains(marker)) {
+                    eventLeague = href.substringAfter(marker).substringBefore("/").substringBefore("?")
+                    break
+                }
+            }
+            if (eventLeague == "all") {
+                val note = comp.optString("altGameNote").lowercase()
+                eventLeague = when {
+                    note.contains("a-league men") -> "aus.1"
+                    note.contains("a-league women") -> "aus.w.1"
+                    note.contains("premier league") && note.contains("england") -> "eng.1"
+                    else -> league
+                }
+            }
+            fresh.add(Match(event.optString("id"), eventLeague, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
         }
         return fresh
     }
