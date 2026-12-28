@@ -279,6 +279,7 @@ class FloatingScoreService : Service() {
                         "halftime" -> blue
                         "fulltime" -> Color.rgb(35, 126, 235)
                         "goal" -> blue
+                        "yellow" -> Color.rgb(246, 194, 54)
                         "red" -> Color.rgb(190, 48, 62)
                         else -> Color.rgb(49, 105, 170)
                     }, 8
