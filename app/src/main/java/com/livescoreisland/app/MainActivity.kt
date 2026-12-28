@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var matchList: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var refreshButton: TextView
+    private var searchQuery = ""
     // Worldwide competitions exposed by the ESPN public scoreboard API.
     private val leagues = listOf(
         "eng.1","eng.2","eng.3","eng.4","esp.1","esp.2","esp.3","ita.1","ita.2","ita.3",
@@ -159,7 +160,27 @@ class MainActivity : Activity() {
         statusText = label("Connecting to live scores…", 10f, muted, false)
         section.addView(statusText)
         content.addView(section)
-        content.addView(space(6))
+        content.addView(space(8))
+
+        val searchBox = EditText(this).apply {
+            hint = "Search teams, leagues or live matches"
+            setSingleLine(true)
+            textSize = 13f
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = rounded(panel, 12)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString()?.trim().orEmpty()
+                    renderMatches()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(46)))
+        content.addView(space(7))
 
         matchList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(matchList)
@@ -461,14 +482,21 @@ class MainActivity : Activity() {
 
     private fun renderMatches() {
         matchList.removeAllViews()
-        val filtered = allMatches.filter {
-            when (activeFilter) {
-                "LIVE" -> it.state == "in"
-                "UPCOMING" -> it.state == "pre"
-                "FINISHED" -> it.state == "post"
-                "FAVOURITES" -> favouriteMatches.contains(it.id)
+        val query = searchQuery.lowercase()
+        val filtered = allMatches.filter { match ->
+            val matchesFilter = when (activeFilter) {
+                "LIVE" -> match.state == "in"
+                "UPCOMING" -> match.state == "pre"
+                "FINISHED" -> match.state == "post"
+                "FAVOURITES" -> favouriteMatches.contains(match.id)
                 else -> true
             }
+            val matchesSearch = query.isBlank() ||
+                match.home.lowercase().contains(query) ||
+                match.away.lowercase().contains(query) ||
+                (leagueNames[match.league] ?: match.league).lowercase().contains(query) ||
+                match.detail.lowercase().contains(query)
+            matchesFilter && matchesSearch
         }.sortedWith(compareBy<Match> { if (followedTeams.contains(it.home) || followedTeams.contains(it.away)) 0 else 1 }
             .thenBy { if (it.state == "in") 0 else if (it.state == "pre") 1 else 2 })
         if (filtered.isEmpty()) {
