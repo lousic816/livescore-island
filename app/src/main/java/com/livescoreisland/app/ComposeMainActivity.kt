@@ -346,7 +346,6 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
     var filter by remember { mutableStateOf("ALL") }
     var selectedDateKey by remember { mutableStateOf(SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())) }
-    var showCalendar by remember { mutableStateOf(false) }
     var calendarMonth by remember { mutableStateOf(Calendar.getInstance()) }
     var calendarMatchDates by remember { mutableStateOf<Set<String>>(emptySet()) }
     var calendarLoading by remember { mutableStateOf(false) }
@@ -355,6 +354,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var calendarDayError by remember { mutableStateOf<String?>(null) }
     var collapsedLeagues by remember { mutableStateOf<Set<String>>(emptySet()) }
     var query by remember { mutableStateOf("") }
+    var activeTab by remember { mutableStateOf("MATCHES") }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -482,253 +482,290 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     val liveCount = matches.count { it.state == "in" || it.state == "break" }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Electric, background = Navy, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
-        Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("LOUSIC  •  FOOTBALL", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp)
-                    Text("Matchday", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-.6).sp)
-                    Text("Scores, fixtures & match centres", color = InkMuted, fontSize = 11.sp)
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Surface(color = Color(0xFF12345A), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Electric.copy(alpha = .45f))) {
-                        Text("●  ${liveCount} LIVE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color(0xFFB9D8FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("↻  REFRESH", Modifier.clickable { uiScope.launch { refresh() } }.padding(4.dp), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF102B4B)), shape = RoundedCornerShape(20.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("THE GAME, LIVE.", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = .5.sp)
-                        Text("${matches.size} fixtures available  •  ESPN data", color = Color(0xFFB9CBE0), fontSize = 10.sp)
-                    }
-                    Box(Modifier.size(42.dp).background(Electric.copy(alpha = .18f), CircleShape), contentAlignment = Alignment.Center) {
-                        Text("⚽", fontSize = 21.sp)
-                    }
-                }
-            }
-            if (!hasOverlay) {
-                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF18385B)), shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("Floating score permission", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Allow Lousic Livescore to show a pinned match over other apps.", color = InkMuted, fontSize = 12.sp)
-                        Button(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                        }) { Text("Grant permission") }
-                    }
-                }
-            }
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp)
-                    Text("Follow every fixture as it happens", color = InkMuted, fontSize = 10.sp)
-                }
-                Text(if (refreshing) "SYNCING…" else "AUTO • 15 SEC", color = Color(0xFFB9D8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    (-3..3).forEach { offset ->
-                        val baseDay = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) } catch (_: Exception) { Date() }
-                        val day = Calendar.getInstance().apply { time = baseDay ?: Date(); add(Calendar.DAY_OF_YEAR, offset) }
-                        val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-                        val label = when (offset) { 0 -> "Today"; 1 -> "Tomorrow"; -1 -> "Yesterday"; else -> SimpleDateFormat("EEE d", Locale.getDefault()).format(day.time) }
-                        Surface(modifier = Modifier.clickable { selectedDateKey = key },
-                            color = if (selectedDateKey == key) Electric.copy(alpha = .25f) else Panel,
-                            shape = RoundedCornerShape(12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedDateKey == key) Electric else Color.Transparent)) {
-                            Text(label, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Text("▦", Modifier.clickable {
-                    val parsed = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) } catch (_: Exception) { Date() }
-                    calendarMonth = Calendar.getInstance().apply { time = parsed ?: Date(); set(Calendar.DAY_OF_MONTH, 1) }
-                    showCalendar = true
-                    uiScope.launch { loadMonthMarkers(calendarMonth) }
-                }.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), color = Electric, fontSize = 23.sp)
-            }
-            Text(SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(
-                try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
-            ), Modifier.padding(start = 18.dp, bottom = 6.dp), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                placeholder = { Text("Search teams or competitions", color = InkMuted) }, singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Electric, unfocusedBorderColor = Panel)
-            )
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "PINNED").forEach { option ->
-                    FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .25f), selectedLabelColor = Color.White, labelColor = InkMuted))
-                }
-            }
-            if (error != null) {
-                Text(error!!, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), color = if (matches.isEmpty()) Color(0xFFFFB86B) else InkMuted, fontSize = 11.sp)
-            }
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (loading && matches.isEmpty()) Text("Loading live fixtures from football data…", Modifier.padding(22.dp), color = InkMuted)
-                val groups = visible.groupBy { it.league }
-                groups.forEach { (league, fixtures) ->
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp).clickable {
-                        collapsedLeagues = if (league in collapsedLeagues) collapsedLeagues - league else collapsedLeagues + league
-                    }, verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(5.dp, 17.dp).background(Electric, RoundedCornerShape(4.dp)))
-                        Text(league, Modifier.padding(start = 9.dp).weight(1f), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text(if (league in collapsedLeagues) "＋" else "−", color = Electric, fontSize = 16.sp)
-                    }
-                    if (league !in collapsedLeagues) fixtures.forEach { match ->
-                        val changed = goalMatch == match.id
-                        MatchCard(match, match.id in pinned, changed, goalScale,
-                            onSelect = { selected = match },
-                            onPin = {
-                                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
-                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                                } else {
-                                    pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
-                                    context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit()
-                                        .putStringSet("pinned_matches", pinned).apply()
-                                    val intent = Intent(context, FloatingScoreService::class.java).apply {
-                                        putExtra("event", match.id); putExtra("league", match.leagueCode)
-                                        putExtra("home", match.home); putExtra("away", match.away)
-                                        putExtra("homeLogo", match.homeLogo); putExtra("awayLogo", match.awayLogo)
-                                        putExtra("score", "${match.homeScore} - ${match.awayScore}")
-                                        putExtra("status", match.detail); putExtra("kickoffTime", match.kickoffTime); putExtra("fake", false)
-                                    }
-                                    if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
-                                }
-                            })
-                    }
-                }
-                if (!loading && visible.isEmpty()) {
-                    Text(if (matches.isEmpty()) "No match data available right now." else "No matches in this filter.", Modifier.fillMaxWidth().padding(28.dp), color = InkMuted)
-                }
-            }
-            Surface(color = Color(0xFF0B1C30)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("LIVE MATCHES", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    Text("${matches.size} MATCHES  •  ${pinned.size} PINNED", color = InkMuted, fontSize = 10.sp)
-                }
-            }
-        }
-        if (showCalendar) {
-            LaunchedEffect(showCalendar) {
-                if (showCalendar) {
-                    loadMonthMarkers(calendarMonth)
-                    loadCalendarDay(selectedDateKey)
-                }
-            }
-            Dialog(onDismissRequest = { showCalendar = false }) {
-                Card(
-                    modifier = Modifier.pointerInput(calendarMonth.timeInMillis) {
-                        var drag = 0f
-                        detectHorizontalDragGestures(
-                            onHorizontalDrag = { _, amount -> drag += amount },
-                            onDragEnd = {
-                                if (kotlin.math.abs(drag) > 55f) {
-                                    val next = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, if (drag < 0f) 1 else -1) }
-                                    calendarMonth = next
-                                    uiScope.launch { loadMonthMarkers(next) }
-                                }
-                                drag = 0f
-                            }
+        Scaffold(
+            containerColor = Navy,
+            bottomBar = {
+                NavigationBar(containerColor = Color(0xFF091A2D), contentColor = InkMuted) {
+                    val destinations = listOf(
+                        Triple("MATCHES", "Matches", "⚽"),
+                        Triple("CALENDAR", "Calendar", "▦"),
+                        Triple("LEAGUES", "Leagues", "🏆"),
+                        Triple("FAVOURITES", "Favourites", "☆"),
+                        Triple("SEARCH", "Search", "⌕")
+                    )
+                    destinations.forEach { (route, label, symbol) ->
+                        NavigationBarItem(
+                            selected = activeTab == route,
+                            onClick = { activeTab = route },
+                            icon = { Text(symbol, fontSize = 19.sp, color = if (activeTab == route) Electric else InkMuted) },
+                            label = { Text(label, fontSize = 9.sp, fontWeight = FontWeight.SemiBold) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Electric,
+                                selectedTextColor = Color.White,
+                                indicatorColor = Electric.copy(alpha = .15f),
+                                unselectedTextColor = InkMuted
+                            )
                         )
-                    },
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("FIXTURE CALENDAR", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                            Text("×", Modifier.clickable { showCalendar = false }.padding(6.dp), color = InkMuted, fontSize = 22.sp)
+                    }
+                }
+            }
+        ) { scaffoldPadding ->
+            Column(Modifier.fillMaxSize().padding(scaffoldPadding).background(Navy)) {
+                when (activeTab) {
+                    "MATCHES" -> {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("LOUSIC FOOTBALL", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                                Text(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(
+                                    try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+                                ), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Surface(color = Color(0xFF12345A), shape = RoundedCornerShape(30.dp)) {
+                                Text("● $liveCount LIVE", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text("↻", Modifier.clickable { uiScope.launch { refresh() } }.padding(start = 14.dp, end = 3.dp), color = Electric, fontSize = 22.sp)
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                            Text("‹", Modifier.clickable {
-                                val next = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
-                                calendarMonth = next
-                                uiScope.launch { loadMonthMarkers(next) }
-                            }.padding(8.dp), color = Electric, fontSize = 25.sp)
-                            Text(SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendarMonth.time), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            Text("›", Modifier.clickable {
-                                val next = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
-                                calendarMonth = next
-                                uiScope.launch { loadMonthMarkers(next) }
-                            }.padding(8.dp), color = Electric, fontSize = 25.sp)
-                            Text("TODAY", Modifier.clickable {
-                                val today = Calendar.getInstance()
-                                val todayKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(today.time)
-                                calendarMonth = (today.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
-                                selectedDateKey = todayKey
-                                uiScope.launch { loadMonthMarkers(calendarMonth); loadCalendarDay(todayKey) }
-                            }.padding(start = 8.dp, end = 2.dp, top = 8.dp, bottom = 8.dp), color = Mint, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            listOf("M","T","W","T","F","S","S").forEach { Text(it, Modifier.weight(1f), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-                        }
-                        val first = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
-                        val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
-                        val total = first.getActualMaximum(Calendar.DAY_OF_MONTH)
-                        val cells = ((offset + total + 6) / 7) * 7
-                        for (week in 0 until cells / 7) {
-                            Row(Modifier.fillMaxWidth()) {
-                                for (col in 0..6) {
-                                    val dayNumber = week * 7 + col - offset + 1
-                                    Box(Modifier.weight(1f).height(42.dp).padding(2.dp), contentAlignment = Alignment.Center) {
-                                        if (dayNumber in 1..total) {
-                                            val day = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, dayNumber) }
-                                            val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-                                            val selectedDay = key == selectedDateKey
-                                            Column(Modifier.fillMaxSize().clickable {
-                                                selectedDateKey = key
-                                                uiScope.launch { loadCalendarDay(key) }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                                .pointerInput(selectedDateKey) {
+                                    var drag = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { _, amount -> drag += amount },
+                                        onDragEnd = {
+                                            if (kotlin.math.abs(drag) > 65f) {
+                                                val base = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+                                                val next = Calendar.getInstance().apply { time = base; add(Calendar.DAY_OF_YEAR, if (drag < 0f) 1 else -1) }
+                                                selectedDateKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(next.time)
                                             }
-                                                .background(if (selectedDay) Electric.copy(alpha = .3f) else Color.Transparent, RoundedCornerShape(10.dp)),
-                                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                                Text(dayNumber.toString(), color = if (selectedDay) Color.White else InkMuted, fontSize = 12.sp, fontWeight = if (selectedDay) FontWeight.Bold else FontWeight.Normal)
-                                                if (key in calendarMatchDates) Box(Modifier.size(4.dp).background(Electric, CircleShape))
+                                            drag = 0f
+                                        }
+                                    )
+                                },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            (-3..3).forEach { offset ->
+                                val base = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+                                val day = Calendar.getInstance().apply { time = base; add(Calendar.DAY_OF_YEAR, offset) }
+                                val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
+                                val label = when (offset) { 0 -> "Today"; 1 -> "Tomorrow"; -1 -> "Yesterday"; else -> SimpleDateFormat("EEE d", Locale.getDefault()).format(day.time) }
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable { selectedDateKey = key },
+                                    color = if (key == selectedDateKey) Electric.copy(alpha = .22f) else Panel,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, if (key == selectedDateKey) Electric else Color.Transparent)
+                                ) {
+                                    Text(label, Modifier.padding(vertical = 10.dp), color = if (key == selectedDateKey) Color.White else InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (refreshing) "UPDATING ESPN…" else "MATCHES BY COMPETITION", Modifier.weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text("15 SEC", color = InkMuted, fontSize = 8.sp)
+                        }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "PINNED").forEach { option ->
+                                FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .22f), selectedLabelColor = Color.White, labelColor = InkMuted))
+                            }
+                        }
+                        if (!hasOverlay) {
+                            Text("Enable floating score overlay", Modifier.clickable {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                            }.padding(horizontal = 16.dp, vertical = 7.dp), color = Mint, fontSize = 10.sp)
+                        }
+                        if (error != null) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(error.orEmpty(), Modifier.weight(1f), color = Color(0xFFFFB86B), fontSize = 10.sp)
+                                Text("RETRY", Modifier.clickable { uiScope.launch { refresh() } }.padding(8.dp), color = Electric, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (loading && matches.isEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(30.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(color = Electric, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("Loading ESPN fixtures…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
+                                }
+                            } else {
+                                val groups = visible.groupBy { it.league }
+                                groups.forEach { (league, fixtures) ->
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        collapsedLeagues = if (league in collapsedLeagues) collapsedLeagues - league else collapsedLeagues + league
+                                    }.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(3.dp, 15.dp).background(Electric, RoundedCornerShape(4.dp)))
+                                        Text(league, Modifier.padding(start = 8.dp).weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
+                                        Text("${fixtures.size}", color = InkMuted, fontSize = 9.sp)
+                                        Text(if (league in collapsedLeagues) "＋" else "−", Modifier.padding(start = 8.dp), color = Electric, fontSize = 13.sp)
+                                    }
+                                    if (league !in collapsedLeagues) fixtures.forEach { match ->
+                                        MatchCard(match, match.id in pinned, goalMatch == match.id, goalScale,
+                                            onSelect = { selected = match },
+                                            onPin = {
+                                                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
+                                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                                } else {
+                                                    pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
+                                                    context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit().putStringSet("pinned_matches", pinned).apply()
+                                                    val intent = Intent(context, FloatingScoreService::class.java).apply {
+                                                        putExtra("event", match.id); putExtra("league", match.leagueCode)
+                                                        putExtra("home", match.home); putExtra("away", match.away)
+                                                        putExtra("homeLogo", match.homeLogo); putExtra("awayLogo", match.awayLogo)
+                                                        putExtra("score", "${match.homeScore} - ${match.awayScore}")
+                                                        putExtra("status", match.detail); putExtra("kickoffTime", match.kickoffTime); putExtra("fake", false)
+                                                    }
+                                                    if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
+                                                }
+                                            })
+                                    }
+                                }
+                                if (visible.isEmpty()) Text(if (matches.isEmpty()) "No ESPN matches available for this date." else "No matches in this filter.", Modifier.fillMaxWidth().padding(30.dp), color = InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                    }
+                    "CALENDAR" -> {
+                        LaunchedEffect(calendarMonth.timeInMillis) { loadMonthMarkers(calendarMonth) }
+                        Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("FIXTURES & RESULTS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
+                                    Text("Calendar", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                                }
+                                Text("TODAY", Modifier.clickable {
+                                    val today = Calendar.getInstance()
+                                    val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(today.time)
+                                    calendarMonth = (today.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+                                    selectedDateKey = key
+                                    uiScope.launch { loadCalendarDay(key) }
+                                }.background(Color(0xFF12345A), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp), color = Mint, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Card(
+                                modifier = Modifier.fillMaxWidth().pointerInput(calendarMonth.timeInMillis) {
+                                    var drag = 0f
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { _, amount -> drag += amount },
+                                        onDragEnd = {
+                                            if (kotlin.math.abs(drag) > 55f) calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, if (drag < 0f) 1 else -1) }
+                                            drag = 0f
+                                        }
+                                    )
+                                },
+                                colors = CardDefaults.cardColors(containerColor = Panel),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("‹", Modifier.clickable { calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, -1) } }.padding(8.dp), color = Electric, fontSize = 25.sp)
+                                        Text(SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendarMonth.time), Modifier.weight(1f), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text("›", Modifier.clickable { calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, 1) } }.padding(8.dp), color = Electric, fontSize = 25.sp)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        listOf("M","T","W","T","F","S","S").forEach { Text(it, Modifier.weight(1f), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                    }
+                                    val first = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+                                    val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                                    val total = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+                                    val cells = ((offset + total + 6) / 7) * 7
+                                    for (week in 0 until cells / 7) {
+                                        Row(Modifier.fillMaxWidth()) {
+                                            for (col in 0..6) {
+                                                val number = week * 7 + col - offset + 1
+                                                Box(Modifier.weight(1f).height(39.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                                                    if (number in 1..total) {
+                                                        val day = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, number) }
+                                                        val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
+                                                        val selectedDay = key == selectedDateKey
+                                                        Column(Modifier.fillMaxSize().clickable {
+                                                            selectedDateKey = key
+                                                            uiScope.launch { loadCalendarDay(key) }
+                                                        }.background(if (selectedDay) Electric.copy(alpha = .25f) else Color.Transparent, RoundedCornerShape(9.dp)),
+                                                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                                            Text(number.toString(), color = if (selectedDay) Color.White else InkMuted, fontSize = 11.sp, fontWeight = if (selectedDay) FontWeight.Bold else FontWeight.Normal)
+                                                            if (key in calendarMatchDates) Box(Modifier.size(4.dp).background(Electric, CircleShape))
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
+                                    }
+                                    Text(if (calendarLoading) "Finding ESPN match dates…" else "Blue markers indicate dates with ESPN fixtures.", color = InkMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 5.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(
+                                    try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+                                ), Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("ESPN", color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            when {
+                                calendarDayLoading -> Row(Modifier.fillMaxWidth().padding(22.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Electric, strokeWidth = 2.dp)
+                                    Text("Loading matches…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
+                                }
+                                calendarDayError != null -> Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(calendarDayError.orEmpty(), color = Color(0xFFFF9B9B), fontSize = 11.sp)
+                                    Text("RETRY", Modifier.clickable { uiScope.launch { loadCalendarDay(selectedDateKey) } }.padding(10.dp), color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                calendarDayMatches.isEmpty() -> Text("No matches on this day", Modifier.fillMaxWidth().padding(22.dp), color = InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    calendarDayMatches.forEach { match ->
+                                        MatchCard(match, match.id in pinned, false, 1f, onSelect = { selected = match }, onPin = {
+                                            pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
+                                            context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit().putStringSet("pinned_matches", pinned).apply()
+                                        })
                                     }
                                 }
                             }
                         }
-                        Text(if (calendarLoading) "Checking ESPN fixtures…" else "Blue dots mark dates with ESPN fixtures.", color = InkMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text(SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(
-                            try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
-                        ).uppercase(), color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        when {
-                            calendarDayLoading -> Row(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Electric, strokeWidth = 2.dp)
-                                Text("Loading ESPN fixtures and results…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
+                    }
+                    "SEARCH" -> {
+                        Column(Modifier.fillMaxSize().padding(16.dp)) {
+                            Text("SEARCH", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text("Find teams & matches", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                placeholder = { Text("Team or competition", color = InkMuted) }, singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Electric, unfocusedBorderColor = Panel))
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                visible.forEach { match ->
+                                    MatchCard(match, match.id in pinned, false, 1f, onSelect = { selected = match }, onPin = { pinned = if (match.id in pinned) pinned - match.id else pinned + match.id })
+                                }
+                                if (visible.isEmpty()) Text("No matching ESPN fixtures found.", Modifier.fillMaxWidth().padding(24.dp), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
-                            calendarDayError != null -> Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(calendarDayError.orEmpty(), color = Color(0xFFFF9B9B), fontSize = 11.sp)
-                                Text("RETRY", Modifier.clickable { uiScope.launch { loadCalendarDay(selectedDateKey) } }.padding(10.dp), color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            calendarDayMatches.isEmpty() -> Text("No matches on this day", Modifier.fillMaxWidth().padding(vertical = 18.dp), color = InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            else -> Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                calendarDayMatches.forEach { match ->
-                                    Row(Modifier.fillMaxWidth().clickable { selected = match }.background(Color(0xFF102B4B), RoundedCornerShape(10.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(match.home, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(match.away, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                            Text(match.league, color = InkMuted, fontSize = 8.sp)
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            if (match.state == "pre") Text(match.kickoffTime.ifBlank { match.detail }, color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            else {
-                                                Text("${match.homeScore} - ${match.awayScore}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                                                Text(if (match.state == "post") "FULL TIME" else match.detail.uppercase(), color = if (match.state == "in" || match.state == "break") Mint else InkMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
+                        }
+                    }
+                    "LEAGUES" -> {
+                        Column(Modifier.fillMaxSize().padding(16.dp)) {
+                            Text("COMPETITIONS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text("Leagues", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                            Text("ESPN competitions available in Lousic Football.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                competitions.forEach { (code, name) ->
+                                    Row(Modifier.fillMaxWidth().clickable {
+                                        activeTab = "MATCHES"
+                                        filter = "ALL"
+                                        query = name
+                                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(32.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) { Text("◈", color = Electric) }
+                                        Text(name, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("›", color = InkMuted, fontSize = 18.sp)
                                     }
+                                    HorizontalDivider(color = Panel)
                                 }
                             }
+                        }
+                    }
+                    else -> {
+                        Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text("FAVOURITES", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                            Text("Your followed teams & leagues", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text("Favourite teams, leagues and alerts will appear here as you follow them.", color = InkMuted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(16.dp))
                         }
                     }
                 }
             }
         }
         selected?.let { match ->
+
             LaunchedEffect(match.id) {
                 selectedEvents = emptyList()
                 selectedStats = emptyList()
