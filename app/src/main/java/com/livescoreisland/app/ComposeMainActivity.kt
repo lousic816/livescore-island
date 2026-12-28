@@ -83,7 +83,7 @@ private fun collectEspnLinks(value: Any?): List<EspnLink> {
                                 node.optString("title").ifBlank { relation.replaceFirstChar { it.uppercase() }.ifBlank { "Open on ESPN" } }
                             }
                         }
-                        found.putIfAbsent(url, EspnLink(title, url))
+                        if (!found.containsKey(url)) found[url] = EspnLink(title, url)
                     }
                 }
                 val keys = node.keys()
@@ -452,6 +452,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         }
         selected?.let { match ->
             LaunchedEffect(match.id) {
+                selectedEvents = emptyList()
+                selectedLinks = match.espnLinks
                 var firstLoad = true
                 while (true) {
                     if (firstLoad) eventsLoading = true
