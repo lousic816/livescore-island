@@ -40,7 +40,8 @@ class FloatingScoreService : Service() {
         var expanded: Boolean = true, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
-        var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = ""
+        var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
+        var kickoffTime: String = ""
     )
 
     override fun onCreate() {
@@ -67,6 +68,7 @@ class FloatingScoreService : Service() {
             existing.homeScore = intent?.getStringExtra("score")?.substringBefore(" - ") ?: existing.homeScore
             existing.awayScore = intent?.getStringExtra("score")?.substringAfter(" - ") ?: existing.awayScore
             existing.detail = intent?.getStringExtra("status") ?: existing.detail
+            existing.kickoffTime = intent?.getStringExtra("kickoffTime") ?: existing.kickoffTime
             existing.state = stateFrom(existing.detail, existing.state)
             if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
                 val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
@@ -92,7 +94,8 @@ class FloatingScoreService : Service() {
             intent?.getStringExtra("status").orEmpty(),
             stateFrom(intent?.getStringExtra("status").orEmpty(), "pre"),
             fake = intent?.getBooleanExtra("fake", false) == true,
-            eventBanner = null
+            eventBanner = null,
+            kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty()
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -220,7 +223,7 @@ class FloatingScoreService : Service() {
             root.addView(banner)
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(label(if (live) "● LIVE  " + item.detail else item.detail.ifBlank { "MATCH" }.uppercase(),
+        top.addView(label(if (live) "● LIVE  " + item.detail else if (item.state == "pre" && item.kickoffTime.isNotBlank()) "KICK-OFF • " + item.kickoffTime else item.detail.ifBlank { "MATCH" }.uppercase(),
             8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true),
             LinearLayout.LayoutParams(0, dp(16), 1f))
         top.addView(label(if (item.expanded) "⌄" else "⌃", 13f, Color.LTGRAY, true).apply { gravity = Gravity.CENTER })
