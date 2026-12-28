@@ -35,7 +35,7 @@ class FloatingScoreService : Service() {
         val id: String, val league: String, var home: String, var away: String,
         var homeLogo: String, var awayLogo: String, var homeScore: String,
         var awayScore: String, var detail: String, var state: String,
-        var expanded: Boolean = true, var view: LinearLayout? = null,
+        var expanded: Boolean = true, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0
     )
 
@@ -63,8 +63,15 @@ class FloatingScoreService : Service() {
             existing.awayScore = intent?.getStringExtra("score")?.substringAfter(" - ") ?: existing.awayScore
             existing.detail = intent?.getStringExtra("status") ?: existing.detail
             existing.state = stateFrom(existing.detail, existing.state)
+            if (intent?.getBooleanExtra("simulate_goal", false) == true) {
+                existing.eventBanner = intent.getStringExtra("status") ?: "GOAL!"
+                val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
+                existing.homeScore = updatedScore.getOrNull(0) ?: existing.homeScore
+                existing.awayScore = updatedScore.getOrNull(1) ?: existing.awayScore
+                animateEvent(existing)
+            }
             render(existing)
-            poll(existing)
+            if (!existing.fake) poll(existing)
             return START_NOT_STICKY
         }
         if (overlays.size >= maxOverlays) {
@@ -78,11 +85,13 @@ class FloatingScoreService : Service() {
             intent?.getStringExtra("homeLogo").orEmpty(), intent?.getStringExtra("awayLogo").orEmpty(),
             score.substringBefore(" - ").ifBlank { "0" }, score.substringAfter(" - ", "").ifBlank { "0" },
             intent?.getStringExtra("status").orEmpty(),
-            stateFrom(intent?.getStringExtra("status").orEmpty(), "pre")
+            stateFrom(intent?.getStringExtra("status").orEmpty(), "pre"),
+            fake = intent?.getBooleanExtra("fake", false) == true,
+            eventBanner = if (intent?.getBooleanExtra("simulate_goal", false) == true) intent.getStringExtra("status") else null
         )
         overlays[id] = item
         attach(item)
-        poll(item)
+        if (!item.fake) poll(item)
         return START_NOT_STICKY
     }
 
@@ -159,6 +168,14 @@ class FloatingScoreService : Service() {
         val root = item.view ?: return
         root.removeAllViews()
         val live = item.state == "in"
+        item.eventBanner?.let { event ->
+            val banner = label(event.uppercase(), 15f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                background = rounded(Color.rgb(176, 48, 42), 8)
+            }
+            root.addView(banner)
+        }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(label(if (live) "● LIVE  " + item.detail else item.detail.ifBlank { "MATCH" }.uppercase(),
             8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true),
@@ -256,6 +273,13 @@ class FloatingScoreService : Service() {
             d.contains("scheduled") || d.contains("not started") -> "pre"
             else -> fallback
         }
+    }
+
+    private fun animateEvent(item: Overlay) {
+        item.view?.animate()?.cancel()
+        item.view?.animate()?.scaleX(1.12f)?.scaleY(1.12f)?.setDuration(170L)?.withEndAction {
+            item.view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(230L)?.start()
+        }?.start()
     }
 
     private fun poll(item: Overlay) {
