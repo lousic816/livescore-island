@@ -308,7 +308,7 @@ class FloatingScoreService : Service() {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
             })
-            matchRow.addView(teamBlock(item.away, item.awayLogo), LinearLayout.LayoutParams(0, dp(76), 1f))
+            matchRow.addView(teamBlock(item.away, item.awayLogo), LinearLayout.LayoutParams(0, dp(92), 1f))
             root.addView(matchRow)
             val separator = View(this).apply { setBackgroundColor(0xFF24486D.toInt()) }
             root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)))
@@ -670,8 +670,8 @@ class FloatingScoreService : Service() {
                             val lower = latest.text.lowercase()
                             val scoring = latest.scoring
                             val kind = when {
-                                lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") || lower.contains("dismissed") || lower.contains("expelled") -> "red"
-                                lower.contains("yellow card") || lower.contains("booked") || lower.contains("caution") || lower.contains("cautioned") -> "yellow"
+                                Regex("\\b(red card|sent off|second yellow|dismissed|expelled)\\b").containsMatchIn(lower) -> "red"
+                                Regex("\\b(yellow card|booked|caution|cautioned)\\b").containsMatchIn(lower) -> "yellow"
                                 lower.contains("var") || lower.contains("video assistant referee") -> "var"
                                 lower.contains("penalty") && lower.contains("saved") -> "penalty_saved"
                                 lower.contains("penalty") && (lower.contains("missed") || lower.contains("wide")) -> "penalty_missed"
