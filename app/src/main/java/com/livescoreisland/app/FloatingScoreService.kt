@@ -39,7 +39,8 @@ class FloatingScoreService : Service() {
         var awayScore: String, var detail: String, var state: String,
         var expanded: Boolean = true, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
-        var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null
+        var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
+        var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = ""
     )
 
     override fun onCreate() {
@@ -68,11 +69,11 @@ class FloatingScoreService : Service() {
             existing.detail = intent?.getStringExtra("status") ?: existing.detail
             existing.state = stateFrom(existing.detail, existing.state)
             if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
-                existing.eventBanner = intent.getStringExtra("status") ?: "GOAL!"
                 val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
                 existing.homeScore = updatedScore.getOrNull(0) ?: existing.homeScore
                 existing.awayScore = updatedScore.getOrNull(1) ?: existing.awayScore
-                animateEvent(existing)
+                playEventSequence(existing, intent.getStringExtra("event_type") ?: "goal",
+                    intent.getStringExtra("event_detail") ?: "Demo Player • 67′")
             }
             render(existing)
             if (!existing.fake) poll(existing)
@@ -91,12 +92,16 @@ class FloatingScoreService : Service() {
             intent?.getStringExtra("status").orEmpty(),
             stateFrom(intent?.getStringExtra("status").orEmpty(), "pre"),
             fake = intent?.getBooleanExtra("fake", false) == true,
-            eventBanner = if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) intent.getStringExtra("status") else null
+            eventBanner = null
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
         overlays[id] = item
         attach(item)
+        if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
+            playEventSequence(item, intent.getStringExtra("event_type") ?: "goal",
+                intent.getStringExtra("event_detail") ?: "Demo Player • 67′")
+        }
         if (!item.fake) poll(item)
         return START_NOT_STICKY
     }
@@ -338,11 +343,78 @@ class FloatingScoreService : Service() {
         }
     }
 
-    private fun animateEvent(item: Overlay) {
-        item.view?.animate()?.cancel()
-        item.view?.animate()?.scaleX(1.12f)?.scaleY(1.12f)?.setDuration(170L)?.withEndAction {
-            item.view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(230L)?.start()
-        }?.start()
+    private fun playEventSequence(item: Overlay, rawType: String, detail: String) {
+        if (item.eventRunning) return
+        val type = rawType.lowercase()
+        item.eventRunning = true
+        item.eventType = type
+        val token = ++item.eventToken
+        val root = item.view ?: run { item.eventRunning = false; return }
+        item.expanded = true
+        val originalHome = item.homeScore
+        val originalAway = item.awayScore
+        val duration = when (type) {
+            "goal" -> 5000L
+            "yellow" -> 3000L
+            "red" -> 4000L
+            "penalty" -> 4200L
+            "var" -> 4200L
+            "kickoff", "halftime" -> 2000L
+            "fulltime" -> 4000L
+            else -> 3000L
+        }
+        val accent = when (type) {
+            "yellow" -> Color.rgb(246, 194, 54)
+            "red", "goal", "penalty" -> Color.rgb(230, 65, 70)
+            "var" -> Color.rgb(55, 145, 255)
+            else -> Color.rgb(70, 190, 150)
+        }
+        val stages = when (type) {
+            "goal" -> listOf("⚽  GOAL!", "$originalHome  –  $originalAway", detail)
+            "yellow" -> listOf("🟨  YELLOW CARD", detail)
+            "red" -> listOf("🟥  RED CARD", detail)
+            "penalty" -> listOf("PENALTY!", "GOAL!", "SAVED!")
+            "var" -> listOf("▤  VAR CHECK", "CONFIRMED", "OVERTURNED")
+            "kickoff" -> listOf("⚑  KICK-OFF", "MATCH UNDERWAY")
+            "halftime" -> listOf("Ⅱ  HALF-TIME", "BREAK")
+            "fulltime" -> listOf("FULL-TIME", "FINAL  $originalHome – $originalAway")
+            else -> listOf(rawType.uppercase(), detail)
+        }
+        val step = (duration / stages.size).coerceAtLeast(650L)
+        root.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(accent, 0xFF0A1D35.toInt(), 0xFF0A1D35.toInt())
+        ).apply { cornerRadius = dp(11).toFloat() }
+        fun showStage(index: Int) {
+            if (overlays[item.id] !== item || item.eventToken != token) return
+            if (index >= stages.size) {
+                item.eventBanner = null
+                item.eventRunning = false
+                root.animate().cancel()
+                root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260L).withEndAction {
+                    root.background = rounded(0xF20A1D35.toInt(), 11)
+                    render(item)
+                }.start()
+                return
+            }
+            item.eventBanner = stages[index]
+            render(item)
+            root.animate().cancel()
+            val emphasis = if (type == "goal" || type == "red" || type == "penalty") 1.055f else 1.025f
+            root.scaleX = 0.96f
+            root.scaleY = 0.96f
+            root.animate().scaleX(emphasis).scaleY(emphasis).alpha(1f)
+                .setDuration(if (type == "goal") 240L else 180L)
+                .withEndAction {
+                    root.animate().scaleX(1f).scaleY(1f)
+                        .setDuration((step - 220L).coerceAtLeast(180L)).start()
+                }.start()
+            handler.postDelayed({ showStage(index + 1) }, step)
+        }
+        root.animate().cancel()
+        root.animate().scaleX(1.08f).scaleY(1.08f).setDuration(220L).withEndAction {
+            showStage(0)
+        }.start()
     }
 
     private fun poll(item: Overlay) {
