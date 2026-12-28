@@ -50,6 +50,7 @@ class FloatingScoreService : Service() {
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 164,
+        val scorers: MutableList<String> = mutableListOf(),
         var eventBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
 
@@ -107,7 +108,7 @@ class FloatingScoreService : Service() {
             eventBanner = null,
             kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty(),
             eventTeam = intent?.getStringExtra("event_team") ?: "home",
-            popupWidth = getSharedPreferences("popup_preferences", MODE_PRIVATE).getInt("width", 192)
+            popupWidth = 164
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -280,6 +281,10 @@ class FloatingScoreService : Service() {
             root.addView(scoreRow)
             root.addView(teamRow(item.home, item.homeLogo))
             root.addView(teamRow(item.away, item.awayLogo))
+            if (item.scorers.isNotEmpty()) {
+                root.addView(label("GOAL SCORERS", 8f, Color.rgb(105, 120, 138), true).apply { setPadding(dp(2), dp(5), 0, dp(1)) })
+                item.scorers.take(4).forEach { scorer -> root.addView(label("⚽  " + scorer, 9f, Color.rgb(35, 50, 68), true).apply { setPadding(dp(3), dp(2), 0, dp(2)) }) }
+            }
             root.addView(label("TAP TO MINIMISE  •  DRAG TO MOVE", 8f, Color.rgb(105, 120, 138), true).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
             })
@@ -482,6 +487,11 @@ class FloatingScoreService : Service() {
             "halftime" -> listOf("Ⅱ  HALF-TIME", "BREAK")
             "fulltime" -> listOf("FULL-TIME", "FINAL  $originalHome – $originalAway")
             else -> listOf(rawType.uppercase(), detail)
+        }
+        if (type == "goal") {
+            val scorer = detail.substringBefore("•").trim()
+            val minute = detail.substringAfter("•", "").trim()
+            if (scorer.isNotBlank()) item.scorers.add(0, scorer + if (minute.isNotBlank()) " • " + minute else "")
         }
         val step = (duration / stages.size).coerceAtLeast(650L)
         root.background = GradientDrawable(
