@@ -134,7 +134,21 @@ class MainActivity : Activity() {
         }
         filters.addView(filterRow)
         content.addView(filters)
-        content.addView(space(8))
+        content.addView(space(10))
+
+        val chooseCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = rounded(Color.rgb(13, 48, 88), 16)
+        }
+        chooseCard.addView(label("YOUR FOOTBALL, YOUR WAY", 10f, Color.rgb(150, 200, 255), true))
+        chooseCard.addView(space(4))
+        chooseCard.addView(label("Choose a match to follow", 18f, white, true))
+        chooseCard.addView(label("Pick a fixture for your floating scoreboard. Follow a team to pin its upcoming matches here.", 11f, Color.rgb(210, 225, 245), false))
+        chooseCard.addView(space(9))
+        chooseCard.addView(actionButton("CHOOSE A MATCH  →", true) { showMatchPicker() }, LinearLayout.LayoutParams(-1, dp(40)))
+        content.addView(chooseCard)
+        content.addView(space(12))
 
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -271,6 +285,40 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showMatchPicker() {
+        val choices = allMatches.filter { it.state != "post" }
+            .sortedWith(compareBy<Match> { if (it.state == "in") 0 else 1 })
+            .take(100)
+        if (choices.isEmpty()) {
+            android.app.AlertDialog.Builder(this).setTitle("CHOOSE A MATCH")
+                .setMessage("No fixtures are loaded yet. Refresh and try again.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val labels = choices.map { m ->
+            (if (m.state == "in") "● LIVE  " else "") + m.home + "  " +
+                m.homeScore + " - " + m.awayScore + "  " + m.away +
+                "\\n" + (leagueNames[m.league] ?: m.league.uppercase()) + " • " + m.detail
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle("SELECT YOUR MATCH")
+            .setItems(labels) { _, which ->
+                val m = choices[which]
+                selected = m
+                if (!Settings.canDrawOverlays(this)) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                    Toast.makeText(this, "Allow display over other apps, then choose the match again.", Toast.LENGTH_LONG).show()
+                } else {
+                    startForegroundService(Intent(this, FloatingScoreService::class.java).apply {
+                        putExtra("event", m.id); putExtra("league", m.league)
+                        putExtra("home", m.home); putExtra("away", m.away)
+                        putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
+                        putExtra("score", "${m.homeScore} - ${m.awayScore}"); putExtra("status", m.detail)
+                    })
+                    Toast.makeText(this, "Floating scoreboard started", Toast.LENGTH_SHORT).show()
+                }
+            }.setNegativeButton("CLOSE", null).show()
+    }
+
     private fun showSettings() {
         val options = arrayOf("Refresh match data", "Stop floating scoreboard", "About Lousic Livescore")
         android.app.AlertDialog.Builder(this).setTitle("Settings").setItems(options) { _, which ->
@@ -373,7 +421,8 @@ class MainActivity : Activity() {
                 "FAVOURITES" -> favouriteMatches.contains(it.id)
                 else -> true
             }
-        }
+        }.sortedWith(compareBy<Match> { if (followedTeams.contains(it.home) || followedTeams.contains(it.away)) 0 else 1 }
+            .thenBy { if (it.state == "in") 0 else if (it.state == "pre") 1 else 2 })
         if (filtered.isEmpty()) {
             val empty = TextView(this).apply {
                 text = if (allMatches.isEmpty()) "Fixtures will appear here when available." else "No matches in this category right now."
