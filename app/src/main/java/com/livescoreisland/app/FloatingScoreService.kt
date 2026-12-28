@@ -252,14 +252,21 @@ class FloatingScoreService : Service() {
         root.removeAllViews()
         val desiredWidth = if (item.expanded) 276 else 164
         item.params?.let { params ->
-            if (params.width != dp(desiredWidth)) {
-                params.width = dp(desiredWidth)
-                try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
-                val maxX = (resources.displayMetrics.widthPixels - dp(desiredWidth)).coerceAtLeast(0)
-                if (params.x > maxX) {
-                    params.x = maxX
-                    try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+            val newWidthPx = dp(desiredWidth)
+            if (params.width != newWidthPx) {
+                val oldWidthPx = params.width
+                val screenWidth = resources.displayMetrics.widthPixels
+                val edgeMargin = dp(5)
+                // Keep the same horizontal anchor when expanding/collapsing.
+                // A popup docked to the right must grow to the left, not drift.
+                val wasRightDocked = params.x + oldWidthPx >= screenWidth - edgeMargin - dp(2)
+                params.width = newWidthPx
+                params.x = if (wasRightDocked) {
+                    (screenWidth - newWidthPx - edgeMargin).coerceAtLeast(0)
+                } else {
+                    params.x.coerceIn(0, (screenWidth - newWidthPx).coerceAtLeast(0))
                 }
+                try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
             }
         }
         val live = item.state == "in"
