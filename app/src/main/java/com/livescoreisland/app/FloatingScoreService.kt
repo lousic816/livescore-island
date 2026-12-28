@@ -524,6 +524,12 @@ class FloatingScoreService : Service() {
             render(item)
             root.animate().cancel()
             val bannerView = root.getChildAt(0)
+            if (type.startsWith("var") && index == 0) {
+                val scan = View(this).apply { setBackgroundColor(Color.rgb(75, 175, 255)); alpha = 0.9f }
+                root.addView(scan, 1, LinearLayout.LayoutParams(dp(3), dp(32)))
+                scan.translationX = -dp(12).toFloat()
+                scan.animate().translationX((root.width + dp(12)).toFloat()).setDuration(step).start()
+            }
             when {
                 type == "yellow" -> {
                     bannerView?.rotationY = 88f
