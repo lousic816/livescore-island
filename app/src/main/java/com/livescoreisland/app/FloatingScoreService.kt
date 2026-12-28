@@ -96,10 +96,10 @@ class FloatingScoreService : Service() {
         panel = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val p = WindowManager.LayoutParams(
-            dp(154), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            dp(132), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = (resources.displayMetrics.widthPixels - dp(166)).coerceAtLeast(dp(8)); y = dp(180) }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (resources.displayMetrics.widthPixels - dp(140)).coerceAtLeast(dp(6)); y = dp(180) }
         params = p
         root.setOnTouchListener(object : View.OnTouchListener {
             var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
@@ -167,81 +167,22 @@ class FloatingScoreService : Service() {
         val root = panel ?: return
         root.removeAllViews()
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(8), dp(6), dp(8), dp(6))
-        root.background = rounded(Color.WHITE, 13)
-        root.elevation = dp(10).toFloat()
-
-        val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
-            status.contains("1ST", true) || status.contains("2ND", true) ||
-            status.contains("'", true) || status.matches(Regex(".*\\d+.*"))
-        val minute = Regex("\\d+").find(status)?.value?.let { "$it′" }
-            ?: if (live) "LIVE" else status.take(10).uppercase()
-
-        val timePill = TextView(this).apply {
-            text = minute
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = rounded(Color.rgb(35, 115, 245), 20)
-            setPadding(dp(9), dp(3), dp(9), dp(3))
-        }
-        val timeRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        timeRow.addView(timePill)
-        root.addView(timeRow)
-
-        val scoreRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(1))
-        }
-        fun miniCrest(url: String): ImageView = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setImageResource(android.R.drawable.ic_menu_gallery)
-            if (url.isNotBlank()) {
-                val target = this
-                thread {
-                    try {
-                        val connection = URL(url).openConnection() as HttpURLConnection
-                        connection.connectTimeout = 3500
-                        connection.readTimeout = 3500
-                        val bitmap = BitmapFactory.decodeStream(connection.inputStream)
-                        connection.disconnect()
-                        if (bitmap != null) android.os.Handler(mainLooper).post { target.setImageBitmap(bitmap) }
-                    } catch (_: Exception) { }
-                }
-            }
-        }
+        root.setPadding(dp(5), dp(4), dp(5), dp(4))
+        root.background = rounded(0xF20A1D35.toInt(), 11)
+        root.elevation = dp(8).toFloat()
+        val live = status.contains("LIVE", true) || status.contains("HALF", true) || status.contains("1ST", true) || status.contains("2ND", true) || status.contains("'", true) || status.matches(Regex(".*\\d+.*"))
+        val minute = Regex("\\d+").find(status)?.value?.let { it + "′" } ?: if (live) "LIVE" else status.take(8).uppercase()
+        val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         scoreRow.addView(miniCrest(homeLogo))
-        scoreRow.addView(text(score.substringBefore("-").trim().ifBlank { "0" }, 14f, true).apply {
-            setTextColor(Color.rgb(220, 65, 75))
-            gravity = Gravity.CENTER
-            setPadding(dp(5), 0, dp(2), 0)
-        })
-        scoreRow.addView(text("-", 12f, true).apply {
-            setTextColor(Color.rgb(110, 110, 110))
-            gravity = Gravity.CENTER
-        })
-        scoreRow.addView(text(score.substringAfter("-", "").trim().ifBlank { "0" }, 14f, true).apply {
-            setTextColor(Color.rgb(220, 65, 75))
-            gravity = Gravity.CENTER
-            setPadding(dp(2), 0, dp(5), 0)
-        })
+        scoreRow.addView(text(score.substringBefore("-").trim().ifBlank { "0" }, 13f, true).apply { setTextColor(white); gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(2), 0) })
+        scoreRow.addView(text(":", 11f, true).apply { setTextColor(Color.rgb(130, 165, 205)); gravity = Gravity.CENTER })
+        scoreRow.addView(text(score.substringAfter("-", "").trim().ifBlank { "0" }, 13f, true).apply { setTextColor(white); gravity = Gravity.CENTER; setPadding(dp(2), 0, dp(4), 0) })
         scoreRow.addView(miniCrest(awayLogo))
         root.addView(scoreRow)
-
-        if (expanded) {
-            root.addView(text("$home  •  $away", 8f, true).apply {
-                setTextColor(Color.DKGRAY)
-                gravity = Gravity.CENTER
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-        }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        info.addView(text(minute, 8f, true).apply { setTextColor(if (live) Color.rgb(72, 220, 150) else Color.rgb(160, 185, 215)); gravity = Gravity.CENTER; maxLines = 1 })
+        if (expanded) info.addView(text("  ·  " + home + " vs " + away, 7f, true).apply { setTextColor(Color.rgb(205, 220, 238)); gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        root.addView(info)
         root.alpha = 1f
         root.scaleX = 1f
         root.scaleY = 1f
