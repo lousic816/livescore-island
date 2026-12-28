@@ -31,6 +31,7 @@ class MainActivity : Activity() {
         "uru.1","chi.1","col.1","ecu.1","per.1","par.1","bol.1","conmebol.libertadores","conmebol.sudamericana"
     )
     private val leagueNames = mapOf(
+        "all" to "WORLDWIDE FOOTBALL",
         "eng.1" to "ENGLISH PREMIER LEAGUE","eng.2" to "ENGLISH CHAMPIONSHIP","eng.3" to "ENGLISH LEAGUE ONE","eng.4" to "ENGLISH LEAGUE TWO",
         "esp.1" to "LA LIGA","esp.2" to "SPANISH SEGUNDA","esp.3" to "SPANISH TERCERA",
         "ita.1" to "ITALIAN SERIE A","ita.2" to "ITALIAN SERIE B","ita.3" to "ITALIAN SERIE C",
@@ -330,6 +331,36 @@ class MainActivity : Activity() {
         }.show()
     }
 
+    private fun parseScoreboard(root: JSONObject, league: String): List<Match> {
+        val fresh = mutableListOf<Match>()
+        val events = root.optJSONArray("events") ?: return fresh
+        for (i in 0 until events.length()) {
+            val event = events.optJSONObject(i) ?: continue
+            val comp = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
+            val teams = comp.optJSONArray("competitors") ?: continue
+            var home = "Home"; var away = "Away"
+            var homeLogo = ""; var awayLogo = ""
+            var hs = "0"; var ascore = "0"
+            for (j in 0 until teams.length()) {
+                val team = teams.optJSONObject(j) ?: continue
+                val info = team.optJSONObject("team")
+                val name = info?.optString("displayName") ?: "Team"
+                val logo = info?.optString("logo")?.takeIf { it.isNotBlank() && it != "null" }
+                    ?: info?.optJSONArray("logos")?.optJSONObject(0)?.optString("href", "").orEmpty()
+                if (team.optString("homeAway") == "home") {
+                    home = name; homeLogo = logo; hs = team.optString("score", "0")
+                } else {
+                    away = name; awayLogo = logo; ascore = team.optString("score", "0")
+                }
+            }
+            val type = comp.optJSONObject("status")?.optJSONObject("type")
+            val state = type?.optString("state", "pre") ?: "pre"
+            val detail = type?.optString("shortDetail", "Scheduled") ?: "Scheduled"
+            fresh.add(Match(event.optString("id"), league, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
+        }
+        return fresh
+    }
+
     private fun loadMatches() {
         if (refreshInProgress) return
         refreshInProgress = true
@@ -383,15 +414,32 @@ class MainActivity : Activity() {
             }
             val fresh = mutableListOf<Match>()
             try {
+                // Global ESPN soccer scoreboard covers competitions beyond our curated league list.
+                var globalConn: HttpURLConnection? = null
+                try {
+                    globalConn = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard")
+                        .openConnection() as HttpURLConnection
+                    globalConn.connectTimeout = 7000
+                    globalConn.readTimeout = 9000
+                    globalConn.setRequestProperty("Cache-Control", "no-cache")
+                    val globalRoot = JSONObject(globalConn.inputStream.bufferedReader().use { it.readText() })
+                    successfulLeagues.add("all")
+                    fresh.addAll(parseScoreboard(globalRoot, "all"))
+                } catch (_: Exception) {
+                } finally {
+                    globalConn?.disconnect()
+                }
                 pool.invokeAll(tasks).forEach { future -> fresh.addAll(future.get()) }
             } catch (_: Exception) {
             } finally {
                 pool.shutdownNow()
             }
+            // Prefer the competition-specific copy when an event appears in both feeds.
+            val uniqueFresh = fresh.distinctBy { it.id }
             runOnUiThread {
                 if (successfulLeagues.isNotEmpty()) {
-                    allMatches.removeAll { successfulLeagues.contains(it.league) }
-                    allMatches.addAll(fresh)
+                    allMatches.removeAll { successfulLeagues.contains(it.league) || it.id in uniqueFresh.map { m -> m.id }.toSet() }
+                    allMatches.addAll(uniqueFresh)
                     renderMatches()
                     statusText.text = "${allMatches.count { it.state == "in" }} LIVE  •  ${allMatches.size} matches"
                 } else if (allMatches.isEmpty()) {
