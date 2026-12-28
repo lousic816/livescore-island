@@ -589,7 +589,8 @@ class FloatingScoreService : Service() {
                 var detectedTeam: String? = null
                 var conn: HttpURLConnection? = null
                 try {
-                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${item.league}/summary?event=${item.id}"
+                    val espnEventId = item.id.removePrefix("espn:")
+                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${item.league}/summary?event=$espnEventId"
                     conn = URL(url).openConnection() as HttpURLConnection
                     conn.connectTimeout = 6000
                     conn.readTimeout = 7000
