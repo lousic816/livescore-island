@@ -18,8 +18,8 @@ android {
             if (!keystorePath.isNullOrBlank()) {
                 storeFile = file(keystorePath)
                 storePassword = System.getenv("LOUSIC_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("LOUSIC_KEY_ALIAS")
-                keyPassword = System.getenv("LOUSIC_KEY_PASSWORD")
+                keyAlias = "lousic-soccer"
+                keyPassword = System.getenv("LOUSIC_KEYSTORE_PASSWORD")
             }
         }
     }
