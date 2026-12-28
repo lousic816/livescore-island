@@ -575,12 +575,36 @@ class MainActivity : Activity() {
             body.addView(label(value, 13f, white, false).apply { setLineSpacing(dp(4).toFloat(), 1f) })
         }
         fun header() {
-            body.addView(label(leagueNames[m.league] ?: m.league.uppercase(), 10f, muted, true))
-            body.addView(space(8))
-            body.addView(label(m.home, 18f, white, true))
-            body.addView(label(currentHomeScore + " - " + currentAwayScore, 28f, white, true))
-            body.addView(label(m.away, 18f, white, true))
-            body.addView(label(currentDetail.uppercase(), 11f, if (currentState == "in") Color.rgb(65, 220, 150) else muted, true))
+            val hero = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(Color.rgb(13, 39, 65), 17)
+            }
+            hero.addView(label(leagueNames[m.league] ?: m.league.uppercase(), 9f, Color.rgb(133, 190, 245), true))
+            hero.addView(space(13))
+            val teamsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            fun teamBlock(name: String, logo: String): LinearLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                addView(teamLogo(logo, name), LinearLayout.LayoutParams(dp(45), dp(45)))
+                addView(label(name, 11f, white, true).apply {
+                    gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(-1, dp(34)))
+            }
+            teamsRow.addView(teamBlock(m.home, m.homeLogo), LinearLayout.LayoutParams(0, -2, 1f))
+            val centreScore = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            centreScore.addView(label(currentHomeScore + " : " + currentAwayScore, 27f, white, true).apply {
+                background = rounded(Color.rgb(24, 57, 91), 12)
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+            })
+            centreScore.addView(label(currentDetail.uppercase(), 9f,
+                if (currentState == "in") Color.rgb(65, 225, 157) else muted, true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(7), 0, 0)
+            })
+            teamsRow.addView(centreScore, LinearLayout.LayoutParams(dp(112), -2))
+            teamsRow.addView(teamBlock(m.away, m.awayLogo), LinearLayout.LayoutParams(0, -2, 1f))
+            hero.addView(teamsRow)
+            body.addView(hero)
+            body.addView(space(9))
         }
         header()
         section("Match centre", "Loading match events and statistics…")
