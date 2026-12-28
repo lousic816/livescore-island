@@ -57,12 +57,44 @@ private val InkMuted = Color(0xFF9BB0C8)
 private data class LiveMatch(
     val id: String, val leagueCode: String, val league: String,
     val home: String, val away: String, val homeScore: Int, val awayScore: Int,
-    val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffTime: String
+    val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffTime: String,
+    val espnLinks: List<EspnLink>
 )
 
 private data class MatchEvent(
     val id: String, val minute: String, val description: String, val kind: String
 )
+
+private data class EspnLink(val title: String, val url: String)
+
+private fun collectEspnLinks(value: Any?): List<EspnLink> {
+    val found = linkedMapOf<String, EspnLink>()
+    fun walk(node: Any?) {
+        when (node) {
+            is JSONObject -> {
+                val rawUrl = node.optString("href").trim()
+                if (rawUrl.isNotBlank()) {
+                    val url = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
+                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                        val rel = node.optJSONArray("rel")
+                        val relation = if (rel != null && rel.length() > 0) rel.optString(0) else ""
+                        val title = node.optString("shortText").ifBlank {
+                            node.optString("text").ifBlank {
+                                node.optString("title").ifBlank { relation.replaceFirstChar { it.uppercase() }.ifBlank { "Open on ESPN" } }
+                            }
+                        }
+                        found.putIfAbsent(url, EspnLink(title, url))
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) walk(node.opt(keys.next()))
+            }
+            is org.json.JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
+        }
+    }
+    walk(value)
+    return found.values.toList()
+}
 
 private val competitions = listOf(
     "eng.1" to "ENGLISH PREMIER LEAGUE",
@@ -201,7 +233,9 @@ private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: S
                 a.optString("score").toIntOrNull() ?: 0,
                 detail, state,
                 homeTeam.optString("logo"), awayTeam.optString("logo"),
-                formatKickoffForDevice(event.optString("date"))
+                formatKickoffForDevice(event.optString("date")),
+                (collectEspnLinks(event) + collectEspnLinks(root.optJSONArray("leagues")))
+                    .distinctBy { it.url }
             )
         )
     }
@@ -231,11 +265,12 @@ private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers
     }
 }
 
-private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withContext(Dispatchers.IO) {
+private suspend fun fetchMatchDetails(match: LiveMatch): Pair<List<MatchEvent>, List<EspnLink>> = withContext(Dispatchers.IO) {
     try {
         val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${match.leagueCode}/summary?event=${match.id}"
         val root = fetchEspnJson(url)
-        val plays = root.optJSONArray("plays") ?: return@withContext emptyList()
+        val links = (match.espnLinks + collectEspnLinks(root)).distinctBy { it.url }
+        val plays = root.optJSONArray("plays") ?: return@withContext (emptyList<MatchEvent>() to links)
         buildList {
             for (i in 0 until plays.length()) {
                 val play = plays.optJSONObject(i) ?: continue
@@ -255,8 +290,8 @@ private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withC
                 val minute = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
                 add(MatchEvent(play.optString("id", i.toString()), minute, description, kind))
             }
-        }.takeLast(30).reversed()
-    } catch (_: Exception) { emptyList() }
+        }.takeLast(30).reversed() to links
+    } catch (_: Exception) { emptyList<MatchEvent>() to match.espnLinks }
 }
 @Composable
 private fun LousicScoreApp(permissionGranted: Boolean) {
@@ -274,6 +309,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var previousScores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var goalMatch by remember { mutableStateOf<String?>(null) }
     var selectedEvents by remember { mutableStateOf<List<MatchEvent>>(emptyList()) }
+    var selectedLinks by remember { mutableStateOf<List<EspnLink>>(emptyList()) }
     var eventsLoading by remember { mutableStateOf(false) }
     val goalScale by animateFloatAsState(if (goalMatch != null) 1.07f else 1f, spring(), label = "scoreGoal")
 
@@ -419,8 +455,9 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 var firstLoad = true
                 while (true) {
                     if (firstLoad) eventsLoading = true
-                    val latestEvents = fetchMatchEvents(match)
-                    if (latestEvents.isNotEmpty()) selectedEvents = latestEvents
+                    val details = fetchMatchDetails(match)
+                    if (details.first.isNotEmpty()) selectedEvents = details.first
+                    if (details.second.isNotEmpty()) selectedLinks = details.second
                     eventsLoading = false
                     firstLoad = false
                     delay(5000)
@@ -463,6 +500,23 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                             Text(event.kind, color = Electric, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                             Text(event.description, color = Color.White, fontSize = 11.sp)
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        if (selectedLinks.isNotEmpty()) {
+                            Spacer(Modifier.height(14.dp))
+                            Text("ESPN LINKS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                selectedLinks.forEach { link ->
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable {
+                                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url))) } catch (_: Exception) { }
+                                        }.padding(vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(link.title, Modifier.weight(1f), color = Color.White, fontSize = 12.sp)
+                                        Text("↗", color = Electric, fontSize = 16.sp)
                                     }
                                 }
                             }
