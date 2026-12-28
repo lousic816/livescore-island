@@ -1,6 +1,7 @@
 package com.livescoreisland.app
 
 import android.app.*
+import android.animation.ObjectAnimator
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
@@ -9,6 +10,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.view.*
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,6 +36,7 @@ class FloatingScoreService : Service() {
     private var status = ""
     @Volatile private var running = true
     private var expanded = true
+    private var lastAnimatedScore = ""
 
     private val blue = Color.rgb(25, 76, 128)
     private val navy = Color.rgb(8, 25, 47)
@@ -128,7 +132,12 @@ class FloatingScoreService : Service() {
                 return true
             }
         })
+        root.alpha = 0f
+        root.scaleX = 0.94f
+        root.scaleY = 0.94f
         wm.addView(root, p)
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f)
+            .setDuration(320).setInterpolator(DecelerateInterpolator()).start()
         refresh()
     }
 
@@ -173,6 +182,10 @@ class FloatingScoreService : Service() {
         }
         header.addView(stateLabel)
         root.addView(header)
+        if (live) {
+            stateLabel.alpha = 0.72f
+            stateLabel.animate().alpha(1f).setDuration(520).start()
+        }
 
         val matchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -192,6 +205,12 @@ class FloatingScoreService : Service() {
                 }
             }
             block.addView(crestView)
+            crestView.alpha = 0f
+            crestView.scaleX = 0.82f
+            crestView.scaleY = 0.82f
+            crestView.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setStartDelay(if (name == home) 70L else 150L)
+                .setDuration(360).setInterpolator(OvershootInterpolator(1.15f)).start()
             val teamName = text(name, 10f, true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
@@ -207,10 +226,18 @@ class FloatingScoreService : Service() {
             gravity = Gravity.CENTER
             setPadding(dp(4), 0, dp(4), 0)
         }
-        centre.addView(text(score.ifBlank { "–  –" }, 22f, true).apply {
+        val scoreView = text(score.ifBlank { "–  –" }, 22f, true).apply {
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-        })
+        }
+        centre.addView(scoreView)
+        if (score.isNotBlank() && score != lastAnimatedScore) {
+            scoreView.scaleX = 0.82f
+            scoreView.scaleY = 0.82f
+            scoreView.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                .setInterpolator(OvershootInterpolator(1.25f)).start()
+            lastAnimatedScore = score
+        }
         centre.addView(text(status.ifBlank { "UPCOMING" }, 9f, true).apply {
             gravity = Gravity.CENTER
             setTextColor(0xFF8CC5FF.toInt())
