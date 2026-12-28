@@ -192,15 +192,131 @@ class MainActivity : Activity() {
     }
 
     private fun showCompetitions() {
-        val rows = leagues.map { code ->
-            val count = allMatches.count { it.league == code }
-            (leagueNames[code] ?: code.uppercase()) + "  •  " + count + " fixtures"
-        }.toTypedArray()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("COMPETITIONS")
-            .setItems(rows) { _, which -> showStandings(leagues[which]) }
-            .setNegativeButton("CLOSE", null)
-            .show()
+        val dialogBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+        }
+        val search = EditText(this).apply {
+            hint = "Find a competition"; setSingleLine(true); textSize = 13f
+            setTextColor(white); setHintTextColor(muted); background = rounded(panel, 10)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+        dialogBody.addView(search, LinearLayout.LayoutParams(-1, dp(44)))
+        dialogBody.addView(space(8))
+        val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(rows) }
+        dialogBody.addView(scroll, LinearLayout.LayoutParams(-1, dp(430)))
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("COMPETITION HUB")
+            .setView(dialogBody).setNegativeButton("CLOSE", null).create()
+        fun populate(query: String) {
+            rows.removeAllViews()
+            leagues.filter { code ->
+                val name = leagueNames[code] ?: code
+                query.isBlank() || name.contains(query, true) || code.contains(query, true)
+            }.forEach { code ->
+                val matches = allMatches.filter { it.league == code }
+                val live = matches.count { it.state == "in" }
+                val upcoming = matches.count { it.state == "pre" }
+                val finished = matches.count { it.state == "post" }
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(11), dp(12), dp(11))
+                    background = rounded(Color.rgb(13, 34, 56), 12)
+                    isClickable = true; setOnClickListener { showCompetitionPage(code) }
+                }
+                card.addView(label(leagueNames[code] ?: code.uppercase(), 12f, white, true))
+                card.addView(space(4))
+                card.addView(label("$live LIVE  •  $upcoming UPCOMING  •  $finished FINISHED", 9f, muted, false))
+                val lp = LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(7); rows.addView(card, lp)
+            }
+            if (rows.childCount == 0) rows.addView(label("No matching competitions.", 12f, muted, false))
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { populate(s?.toString().orEmpty()) }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        populate("")
+        dialog.show()
+    }
+
+    private fun showCompetitionPage(league: String) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(14)) }
+        val scroll = ScrollView(this).apply { addView(body) }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(leagueNames[league] ?: league.uppercase())
+            .setView(scroll).setPositiveButton("TABLE", null).setNegativeButton("CLOSE", null).create()
+        val matches = allMatches.filter { it.league == league }
+        body.addView(label("MATCHDAY OVERVIEW", 10f, Color.rgb(100, 177, 255), true))
+        body.addView(label("${matches.size} loaded fixtures  •  ${matches.count { it.state == "in" }} live", 12f, muted, false))
+        body.addView(space(10))
+        listOf("LIVE", "UPCOMING", "FINISHED").forEach { group ->
+            val subset = matches.filter { when(group) { "LIVE" -> it.state == "in"; "UPCOMING" -> it.state == "pre"; else -> it.state == "post" } }
+            if (subset.isNotEmpty()) {
+                body.addView(label(group, 11f, Color.rgb(100, 177, 255), true)); body.addView(space(5))
+                subset.forEach { match ->
+                    val row = label("${match.home}  ${match.homeScore} - ${match.awayScore}  ${match.away}\n${match.detail}", 12f, white, true)
+                    row.setPadding(dp(10), dp(10), dp(10), dp(10)); row.background = rounded(panel, 9)
+                    row.setOnClickListener { showMatchCentre(match) }
+                    body.addView(row); body.addView(space(5))
+                }
+            }
+        }
+        dialog.setOnShowListener { dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); showStandings(league) } }
+        dialog.show()
+    }
+
+    private fun showTeamProfile(teamName: String) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(16)) }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("TEAM PROFILE")
+            .setView(ScrollView(this).apply { addView(body) }).setPositiveButton("CLOSE", null).create()
+        body.addView(label(teamName, 22f, white, true))
+        body.addView(label("TEAM FORM  •  LOADED MATCH DATA", 9f, Color.rgb(100, 177, 255), true))
+        val teamMatches = allMatches.filter { it.home.equals(teamName, true) || it.away.equals(teamName, true) }
+            .sortedByDescending { it.detail }.take(12)
+        val form = teamMatches.mapNotNull { match ->
+            if (match.state != "post") null else {
+                val isHome = match.home.equals(teamName, true)
+                val scored = (if (isHome) match.homeScore else match.awayScore).toIntOrNull()
+                val conceded = (if (isHome) match.awayScore else match.homeScore).toIntOrNull()
+                if (scored == null || conceded == null) null else if (scored > conceded) "W" else if (scored < conceded) "L" else "D"
+            }
+        }.take(5)
+        body.addView(label(if (form.isEmpty()) "Recent form unavailable from currently loaded fixtures." else "Recent results: " + form.joinToString("  "), 12f, white, true))
+        body.addView(space(10))
+        body.addView(label("MATCHES IN THIS SESSION", 10f, Color.rgb(100, 177, 255), true))
+        if (teamMatches.isEmpty()) body.addView(label("No matches for this team are currently loaded.", 12f, muted, false))
+        teamMatches.forEach { match ->
+            val row = label("${match.home}  ${match.homeScore} - ${match.awayScore}  ${match.away}\n${leagueNames[match.league] ?: match.league} • ${match.detail}", 11f, white, false)
+            row.setPadding(dp(10), dp(9), dp(10), dp(9)); row.background = rounded(panel, 9)
+            row.setOnClickListener { showMatchCentre(match) }
+            body.addView(row); body.addView(space(5))
+        }
+        body.addView(space(8))
+        val h2h = teamMatches.filter { (it.home.equals(teamName, true) && it.away.equals(teamName, true)).not() }
+        body.addView(actionButton("HEAD-TO-HEAD SEARCH", true) {
+            val opponents = allMatches.flatMap { listOf(it.home, it.away) }.filter { !it.equals(teamName, true) }.distinct().sorted()
+            if (opponents.isEmpty()) Toast.makeText(this, "No opponent data loaded yet.", Toast.LENGTH_SHORT).show()
+            else android.app.AlertDialog.Builder(this).setTitle("COMPARE $teamName")
+                .setItems(opponents.toTypedArray()) { _, which -> showHeadToHead(teamName, opponents[which]) }.show()
+        })
+        dialog.show()
+    }
+
+    private fun showHeadToHead(first: String, second: String) {
+        val meetings = allMatches.filter {
+            (it.home.equals(first, true) && it.away.equals(second, true)) ||
+            (it.home.equals(second, true) && it.away.equals(first, true))
+        }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(15), dp(12), dp(15), dp(15)) }
+        body.addView(label("$first  vs  $second", 18f, white, true))
+        body.addView(space(8))
+        if (meetings.isEmpty()) body.addView(label("No head-to-head meetings are present in the currently loaded scoreboard data. This is not a full historical record.", 12f, muted, false))
+        else meetings.forEach { match ->
+            val row = label("${match.home}  ${match.homeScore} - ${match.awayScore}  ${match.away}\n${match.detail}", 12f, white, false)
+            row.setPadding(dp(10), dp(10), dp(10), dp(10)); row.background = rounded(panel, 9)
+            row.setOnClickListener { showMatchCentre(match) }
+            body.addView(row); body.addView(space(5))
+        }
+        android.app.AlertDialog.Builder(this).setTitle("HEAD-TO-HEAD").setView(body).setPositiveButton("CLOSE", null).show()
     }
 
     private fun showStandings(league: String) {
@@ -590,7 +706,7 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
                 }, LinearLayout.LayoutParams(-1, dp(34)))
             }
-            teamsRow.addView(teamBlock(m.home, m.homeLogo), LinearLayout.LayoutParams(0, -2, 1f))
+            teamsRow.addView(teamBlock(m.home, m.homeLogo).apply { setOnClickListener { showTeamProfile(m.home) } }, LinearLayout.LayoutParams(0, -2, 1f))
             val centreScore = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
             centreScore.addView(label(currentHomeScore + " : " + currentAwayScore, 27f, white, true).apply {
                 background = rounded(Color.rgb(24, 57, 91), 12)
@@ -601,7 +717,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER; setPadding(0, dp(7), 0, 0)
             })
             teamsRow.addView(centreScore, LinearLayout.LayoutParams(dp(112), -2))
-            teamsRow.addView(teamBlock(m.away, m.awayLogo), LinearLayout.LayoutParams(0, -2, 1f))
+            teamsRow.addView(teamBlock(m.away, m.awayLogo).apply { setOnClickListener { showTeamProfile(m.away) } }, LinearLayout.LayoutParams(0, -2, 1f))
             hero.addView(teamsRow)
             body.addView(hero)
             body.addView(space(9))
