@@ -37,6 +37,7 @@ class FloatingScoreService : Service() {
     @Volatile private var running = true
     private var expanded = true
     private var lastAnimatedScore = ""
+    private var pollThreadActive = false
 
     private val blue = Color.rgb(25, 76, 128)
     private val navy = Color.rgb(8, 25, 47)
@@ -95,10 +96,10 @@ class FloatingScoreService : Service() {
         panel = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val p = WindowManager.LayoutParams(
-            dp(292), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            dp(154), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(110) }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = (resources.displayMetrics.widthPixels - dp(166)).coerceAtLeast(dp(8)); y = dp(180) }
         params = p
         root.setOnTouchListener(object : View.OnTouchListener {
             var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
@@ -165,112 +166,85 @@ class FloatingScoreService : Service() {
     private fun refresh() {
         val root = panel ?: return
         root.removeAllViews()
-        root.setPadding(dp(14), dp(13), dp(14), dp(12))
-        root.background = rounded(0xF20A1D35.toInt(), 20)
+        root.orientation = LinearLayout.VERTICAL
+        root.setPadding(dp(8), dp(6), dp(8), dp(6))
+        root.background = rounded(Color.WHITE, 13)
+        root.elevation = dp(10).toFloat()
 
         val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
             status.contains("1ST", true) || status.contains("2ND", true) ||
-            status.contains("'", true)
+            status.contains("'", true) || status.matches(Regex(".*\\d+.*"))
+        val minute = Regex("\\d+").find(status)?.value?.let { "$it′" }
+            ?: if (live) "LIVE" else status.take(10).uppercase()
 
-        val header = LinearLayout(this).apply {
+        val timePill = TextView(this).apply {
+            text = minute
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(35, 115, 245), 20)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+        }
+        val timeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        timeRow.addView(timePill)
+        root.addView(timeRow)
+
+        val scoreRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(1))
         }
-        val leagueLabel = text(league.uppercase().replace(".", " "), 10f, true).apply {
-            setTextColor(0xFFB8D9FF.toInt())
-            maxLines = 1
-        }
-        header.addView(leagueLabel, LinearLayout.LayoutParams(0, dp(24), 1f))
-        val stateLabel = text(if (live) "● LIVE" else status.uppercase().ifBlank { "SCHEDULED" }, 10f, true).apply {
-            setTextColor(if (live) 0xFF62E6A6.toInt() else 0xFFB8C7D9.toInt())
-        }
-        header.addView(stateLabel)
-        root.addView(header)
-
-        val accent = View(this).apply {
-            background = rounded(0xFF287FE8.toInt(), 4)
-        }
-        root.addView(accent, LinearLayout.LayoutParams(-1, dp(2)).apply {
-            topMargin = dp(7)
-            bottomMargin = dp(10)
-        })
-
-        fun teamRow(name: String, crest: String, teamScore: String, delay: Long): LinearLayout {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(5), dp(2), dp(5))
-            }
-            val crestView = logo(crest).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-                    rightMargin = dp(11)
+        fun miniCrest(url: String): ImageView = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageResource(android.R.drawable.ic_menu_gallery)
+            if (url.isNotBlank()) {
+                val target = this
+                thread {
+                    try {
+                        val connection = URL(url).openConnection() as HttpURLConnection
+                        connection.connectTimeout = 3500
+                        connection.readTimeout = 3500
+                        val bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                        connection.disconnect()
+                        if (bitmap != null) android.os.Handler(mainLooper).post { target.setImageBitmap(bitmap) }
+                    } catch (_: Exception) { }
                 }
-                alpha = 0f
-                scaleX = 0.9f
-                scaleY = 0.9f
             }
-            row.addView(crestView)
-            val teamName = text(name, 13f, true).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextColor(white)
-            }
-            row.addView(teamName, LinearLayout.LayoutParams(0, dp(38), 1f))
-            val scoreText = text(teamScore.ifBlank { "–" }, 19f, true).apply {
-                gravity = Gravity.CENTER
-                setTextColor(white)
-                minWidth = dp(28)
-            }
-            row.addView(scoreText)
-            crestView.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setStartDelay(delay).setDuration(260)
-                .setInterpolator(DecelerateInterpolator()).start()
-            return row
         }
+        scoreRow.addView(miniCrest(homeLogo))
+        scoreRow.addView(text(score.substringBefore("-").trim().ifBlank { "0" }, 14f, true).apply {
+            setTextColor(Color.rgb(220, 65, 75))
+            gravity = Gravity.CENTER
+            setPadding(dp(5), 0, dp(2), 0)
+        })
+        scoreRow.addView(text("-", 12f, true).apply {
+            setTextColor(Color.rgb(110, 110, 110))
+            gravity = Gravity.CENTER
+        })
+        scoreRow.addView(text(score.substringAfter("-", "").trim().ifBlank { "0" }, 14f, true).apply {
+            setTextColor(Color.rgb(220, 65, 75))
+            gravity = Gravity.CENTER
+            setPadding(dp(2), 0, dp(5), 0)
+        })
+        scoreRow.addView(miniCrest(awayLogo))
+        root.addView(scoreRow)
 
         if (expanded) {
-            root.addView(teamRow(home, homeLogo, score.substringBefore("-").trim(), 40L))
-            val divider = View(this).apply { setBackgroundColor(0xFF29415B.toInt()) }
-            root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply {
-                leftMargin = dp(46)
-            })
-            root.addView(teamRow(away, awayLogo, score.substringAfter("-", "").trim().ifBlank { "–" }, 100L))
-            val footer = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(8), dp(2), 0)
-            }
-            footer.addView(text(if (live) "MATCH IN PLAY" else status.uppercase().ifBlank { "MATCH CENTRE" }, 9f, true).apply {
-                setTextColor(if (live) 0xFF62E6A6.toInt() else 0xFF8CC5FF.toInt())
-            }, LinearLayout.LayoutParams(0, dp(18), 1f))
-            footer.addView(text("TAP TO MINIMISE", 8f, true).apply {
-                setTextColor(0xFF8CC5FF.toInt())
-            })
-            root.addView(footer)
-        } else {
-            val compact = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(5), 0, 0)
-            }
-            compact.addView(text(home, 10f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(0, dp(24), 1f))
-            compact.addView(text(score.ifBlank { "–  –" }, 16f, true).apply {
+            root.addView(text("$home  •  $away", 8f, true).apply {
+                setTextColor(Color.DKGRAY)
                 gravity = Gravity.CENTER
-                setTextColor(white)
-            })
-            compact.addView(text(away, 10f, true).apply {
-                gravity = Gravity.END
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, dp(24), 1f))
-            root.addView(compact)
+            })
         }
-
-        if (live) {
-            stateLabel.alpha = 0.72f
-            stateLabel.animate().alpha(1f).setDuration(650).start()
-        }
+        root.alpha = 1f
+        root.scaleX = 1f
+        root.scaleY = 1f
     }
 
     private fun poll() {
