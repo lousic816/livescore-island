@@ -466,28 +466,33 @@ class FloatingScoreService : Service() {
         item.expanded = true
         val originalHome = item.homeScore
         val originalAway = item.awayScore
-        val duration = when (type) {
-            "goal" -> 5000L
-            "yellow" -> 3000L
-            "red" -> 4000L
-            "penalty" -> 4200L
-            "var" -> 4200L
+        val duration = when {
+            type == "goal" -> 5000L
+            type == "yellow" -> 3000L
+            type == "red" -> 4000L
+            type.startsWith("penalty") -> 4200L
+            type.startsWith("var") -> 4200L
             "kickoff", "halftime" -> 2000L
             "fulltime" -> 4000L
             else -> 3000L
         }
-        val accent = when (type) {
-            "yellow" -> Color.rgb(246, 194, 54)
-            "red", "goal", "penalty" -> Color.rgb(230, 65, 70)
-            "var" -> Color.rgb(55, 145, 255)
+        val accent = when {
+            type == "yellow" -> Color.rgb(246, 194, 54)
+            type == "red" || type == "goal" || type.startsWith("penalty") -> Color.rgb(230, 65, 70)
+            type.startsWith("var") -> Color.rgb(55, 145, 255)
             else -> Color.rgb(70, 190, 150)
         }
         val stages = when (type) {
             "goal" -> listOf("⚽  GOAL!", "$originalHome  –  $originalAway", detail)
             "yellow" -> listOf("🟨  YELLOW CARD", detail)
             "red" -> listOf("🟥  RED CARD", detail)
-            "penalty" -> listOf("PENALTY!", "GOAL!", "SAVED!")
-            "var" -> listOf("▤  VAR CHECK", "CONFIRMED", "OVERTURNED")
+            "penalty" -> listOf("PENALTY!", detail, "RESULT PENDING")
+            "penalty_goal" -> listOf("PENALTY!", "GOAL!", detail)
+            "penalty_saved" -> listOf("PENALTY!", "SAVED!", detail)
+            "penalty_missed" -> listOf("PENALTY!", "MISSED!", detail)
+            "var" -> listOf("▤  VAR CHECK", detail, "DECISION REVIEWED")
+            "var_confirmed" -> listOf("▤  VAR CHECK", "CONFIRMED", detail)
+            "var_overturned" -> listOf("▤  VAR CHECK", "OVERTURNED", detail)
             "kickoff" -> listOf("⚑  KICK-OFF", "MATCH UNDERWAY")
             "halftime" -> listOf("Ⅱ  HALF-TIME", "BREAK")
             "fulltime" -> listOf("FULL-TIME", "FINAL  $originalHome – $originalAway")
@@ -513,7 +518,31 @@ class FloatingScoreService : Service() {
             item.eventBanner = stages[index]
             render(item)
             root.animate().cancel()
-            val emphasis = if (type == "goal" || type == "red" || type == "penalty") 1.055f else 1.025f
+            val bannerView = root.getChildAt(0)
+            when {
+                type == "yellow" -> {
+                    bannerView?.rotationY = 88f
+                    bannerView?.animate()?.rotationY(0f)?.setDuration(260L)?.start()
+                }
+                type == "red" -> {
+                    bannerView?.translationY = -dp(22).toFloat()
+                    bannerView?.alpha = 0f
+                    bannerView?.animate()?.translationY(0f)?.alpha(1f)?.setDuration(320L)?.start()
+                    root.animate().translationXBy(dp(3).toFloat()).setDuration(45L).withEndAction {
+                        root.animate().translationX(0f).setDuration(90L).start()
+                    }.start()
+                }
+                type.startsWith("var") -> {
+                    bannerView?.alpha = 0.45f
+                    bannerView?.animate()?.alpha(1f)?.setDuration(360L)?.start()
+                }
+                type.startsWith("penalty") -> {
+                    bannerView?.scaleX = 0.92f
+                    bannerView?.scaleY = 0.92f
+                    bannerView?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(220L)?.start()
+                }
+            }
+            val emphasis = if (type == "goal" || type == "red" || type.startsWith("penalty")) 1.055f else 1.025f
             root.scaleX = 0.96f
             root.scaleY = 0.96f
             root.animate().scaleX(emphasis).scaleY(emphasis).alpha(1f)
