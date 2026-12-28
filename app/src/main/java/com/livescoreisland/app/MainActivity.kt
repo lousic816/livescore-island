@@ -20,8 +20,8 @@ class MainActivity : Activity() {
     private lateinit var matchList: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var refreshButton: TextView
-    private val leagues = listOf("eng.1", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions")
-    private val leagueNames = mapOf("eng.1" to "PREMIER LEAGUE", "esp.1" to "LA LIGA", "ita.1" to "SERIE A", "ger.1" to "BUNDESLIGA", "fra.1" to "LIGUE 1", "uefa.champions" to "CHAMPIONS LEAGUE")
+    private val leagues = listOf("eng.1", "eng.2", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "bra.1", "bra.2", "arg.1", "mex.1", "usa.1", "ned.1", "por.1", "sco.1", "tur.1", "sa.1", "jpn.1", "aus.1")
+    private val leagueNames = mapOf("eng.1" to "PREMIER LEAGUE", "eng.2" to "CHAMPIONSHIP", "esp.1" to "LA LIGA", "ita.1" to "SERIE A", "ger.1" to "BUNDESLIGA", "fra.1" to "LIGUE 1", "uefa.champions" to "UEFA CHAMPIONS LEAGUE", "uefa.europa" to "UEFA EUROPA LEAGUE", "uefa.europa.conf" to "UEFA CONFERENCE LEAGUE", "bra.1" to "BRAZIL SERIE A", "bra.2" to "BRAZIL SERIE B", "arg.1" to "ARGENTINA PRIMERA", "mex.1" to "MEXICAN LIGA MX", "usa.1" to "MLS", "ned.1" to "DUTCH EREDIVISIE", "por.1" to "PORTUGAL PRIMEIRA LIGA", "sco.1" to "SCOTTISH PREMIERSHIP", "tur.1" to "TURKISH SUPER LIG", "sa.1" to "SAUDI PRO LEAGUE", "jpn.1" to "JAPAN J1 LEAGUE", "aus.1" to "AUSTRALIA A-LEAGUE")
     private val allMatches = mutableListOf<Match>()
     private var selected: Match? = null
     private var activeFilter = "ALL"
@@ -162,17 +162,20 @@ class MainActivity : Activity() {
                         val event = events.getJSONObject(i)
                         val comp = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
                         val teams = comp.optJSONArray("competitors") ?: continue
-                        var home = "Home"; var away = "Away"; var hs = "0"; var ascore = "0"
+                        var home = "Home"; var away = "Away"; var homeLogo = ""; var awayLogo = ""; var hs = "0"; var ascore = "0"
                         for (j in 0 until teams.length()) {
                             val team = teams.getJSONObject(j)
-                            val name = team.optJSONObject("team")?.optString("displayName") ?: "Team"
-                            if (team.optString("homeAway") == "home") { home = name; hs = team.optString("score", "0") }
-                            else { away = name; ascore = team.optString("score", "0") }
+                            val teamInfo = team.optJSONObject("team")
+                            val name = teamInfo?.optString("displayName") ?: "Team"
+                            val logo = teamInfo?.optString("logo")?.takeIf { it.isNotBlank() && it != "null" }
+                                ?: teamInfo?.optJSONArray("logos")?.optJSONObject(0)?.optString("href", "").orEmpty()
+                            if (team.optString("homeAway") == "home") { home = name; homeLogo = logo; hs = team.optString("score", "0") }
+                            else { away = name; awayLogo = logo; ascore = team.optString("score", "0") }
                         }
                         val type = comp.optJSONObject("status")?.optJSONObject("type")
                         val state = type?.optString("state", "pre") ?: "pre"
                         val detail = type?.optString("shortDetail", "Scheduled") ?: "Scheduled"
-                        fresh.add(Match(event.optString("id"), league, home, away, hs, ascore, detail, state))
+                        fresh.add(Match(event.optString("id"), league, home, away, homeLogo, awayLogo, hs, ascore, detail, state))
                     }
                     conn.disconnect()
                 } catch (_: Exception) { }
@@ -226,9 +229,17 @@ class MainActivity : Activity() {
         card.addView(space(10))
         val teams = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        names.addView(label(m.home, 14f, white, true))
-        names.addView(space(8))
-        names.addView(label(m.away, 14f, white, true))
+        val homeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        homeRow.addView(teamLogo(m.homeLogo), LinearLayout.LayoutParams(dp(27), dp(27)))
+        val homeName = label(m.home, 13f, white, true); homeName.setPadding(dp(9), 0, 0, 0)
+        homeRow.addView(homeName)
+        names.addView(homeRow)
+        names.addView(space(7))
+        val awayRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        awayRow.addView(teamLogo(m.awayLogo), LinearLayout.LayoutParams(dp(27), dp(27)))
+        val awayName = label(m.away, 13f, white, true); awayName.setPadding(dp(9), 0, 0, 0)
+        awayRow.addView(awayName)
+        names.addView(awayRow)
         teams.addView(names)
         val scores = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
         scores.addView(label(m.homeScore, 15f, white, true))
@@ -254,6 +265,25 @@ class MainActivity : Activity() {
         return card
     }
 
+    private fun teamLogo(url: String): ImageView {
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(Color.rgb(22, 42, 65), 8)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setImageResource(android.R.drawable.ic_menu_gallery)
+        }
+        if (url.isNotBlank()) thread {
+            try {
+                val connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 6000; connection.readTimeout = 6000
+                val bitmap = android.graphics.BitmapFactory.decodeStream(connection.inputStream)
+                connection.disconnect()
+                if (bitmap != null) runOnUiThread { image.setImageBitmap(bitmap) }
+            } catch (_: Exception) { }
+        }
+        return image
+    }
+
     private fun actionButton(textValue: String, primary: Boolean, click: () -> Unit): TextView =
         TextView(this).apply {
             text = textValue; gravity = Gravity.CENTER; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
@@ -268,5 +298,5 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, radius: Int): GradientDrawable = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
 
-    data class Match(val id: String, val league: String, val home: String, val away: String, val homeScore: String, val awayScore: String, val detail: String, val state: String)
+    data class Match(val id: String, val league: String, val home: String, val away: String, val homeLogo: String, val awayLogo: String, val homeScore: String, val awayScore: String, val detail: String, val state: String)
 }
