@@ -349,6 +349,14 @@ class FloatingScoreService : Service() {
 
     private fun clockLabel(item: Overlay): String {
         if (item.state != "in") return item.detail.ifBlank { "—" }
+        // Preserve ESPN stoppage-time notation (for example 45+2 or 90+5)
+        // instead of reducing it to the base minute.
+        val added = Regex("(\\d{1,3})\\s*\\+\\s*(\\d{1,2})").find(item.detail)
+        if (added != null) {
+            val base = added.groupValues[1]
+            val extra = added.groupValues[2]
+            return "$base+$extra′"
+        }
         val elapsed = ((SystemClock.elapsedRealtime() - item.clockStartedAt).coerceAtLeast(0L) / 60_000L).toInt()
         return "${item.clockBaseMinute + elapsed}′"
     }
