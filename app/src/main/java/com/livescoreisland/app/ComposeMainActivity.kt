@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -49,9 +50,9 @@ import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF071426)
-private val Panel = Color(0xFF10243C)
+private val Panel = Color(0xFF0D2038)
 private val Electric = Color(0xFF328BFF)
-private val Mint = Color(0xFF42D9A0)
+private val Mint = Color(0xFF8FC2FF)
 private val InkMuted = Color(0xFF9BB0C8)
 
 private data class LiveMatch(
@@ -368,16 +369,29 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Electric, background = Navy, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
         Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("LOUSIC  /  MATCHDAY", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text("Matchday", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    Text("LOUSIC  •  FOOTBALL", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.2.sp)
+                    Text("Matchday", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, letterSpacing = (-.6).sp)
+                    Text("Scores, fixtures & match centres", color = InkMuted, fontSize = 11.sp)
                 }
-                Surface(color = Color(0xFF123B38), shape = RoundedCornerShape(50)) {
-                    Text("●  $liveCount LIVE", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Surface(color = Color(0xFF12345A), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Electric.copy(alpha = .45f))) {
+                        Text("●  ${liveCount} LIVE", Modifier.padding(horizontal = 11.dp, vertical = 7.dp), color = Color(0xFFB9D8FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("↻  REFRESH", Modifier.clickable { uiScope.launch { refresh() } }.padding(4.dp), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
-                Spacer(Modifier.width(8.dp))
-                Text("↻", Modifier.clickable { uiScope.launch { refresh() } }.padding(8.dp), color = Color.White, fontSize = 22.sp)
+            }
+            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF102B4B)), shape = RoundedCornerShape(20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("THE GAME, LIVE.", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = .5.sp)
+                        Text("${matches.size} fixtures available  •  ESPN data", color = Color(0xFFB9CBE0), fontSize = 10.sp)
+                    }
+                    Box(Modifier.size(42.dp).background(Electric.copy(alpha = .18f), CircleShape), contentAlignment = Alignment.Center) {
+                        Text("⚽", fontSize = 21.sp)
+                    }
+                }
             }
             if (!hasOverlay) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF18385B)), shape = RoundedCornerShape(18.dp)) {
@@ -390,16 +404,19 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                     }
                 }
             }
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 15s", color = InkMuted, fontSize = 9.sp)
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .8.sp)
+                    Text("Follow every fixture as it happens", color = InkMuted, fontSize = 10.sp)
+                }
+                Text(if (refreshing) "SYNCING…" else "AUTO • 15 SEC", color = Color(0xFFB9D8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 placeholder = { Text("Search teams or competitions", color = InkMuted) }, singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Electric, unfocusedBorderColor = Panel)
             )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "PINNED").forEach { option ->
                     FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .25f), selectedLabelColor = Color.White, labelColor = InkMuted))
@@ -482,7 +499,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                 }
                                 Text(match.detail, color = if (match.state == "in") Mint else InkMuted, fontSize = 12.sp)
                             }
-                            TeamBadge(match.away, Color(0xFF42D9A0), logoUrl = match.awayLogo)
+                            TeamBadge(match.away, Electric, logoUrl = match.awayLogo)
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(when (match.state) { "in" -> "LIVE MATCH"; "post" -> "FULL TIME"; else -> "FIXTURE" }, color = Electric, fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -548,8 +565,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
 
 @Composable
 private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale: Float, onSelect: () -> Unit, onPin: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onSelect() }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Card(Modifier.fillMaxWidth().clickable { onSelect() }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(19.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Electric.copy(alpha = if (goal) .75f else .12f))) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TeamBadge(match.home, Color(0xFF328BFF), 27, match.homeLogo)
@@ -558,21 +575,21 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
                     Text(match.homeScore.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.scale(if (goal) scale else 1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TeamBadge(match.away, Color(0xFF42D9A0), 27, match.awayLogo)
+                    TeamBadge(match.away, Electric, 27, match.awayLogo)
                     Text(match.away, Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(match.awayScore.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.scale(if (goal) scale else 1f))
                 }
             }
             Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
-                Text(match.detail, color = if (match.state == "in") Mint else InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Surface(color = if (match.state == "in") Color(0xFF12345A) else Color(0xFF172A40), shape = RoundedCornerShape(7.dp)) {
+                    Text(match.detail.uppercase(), Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = if (match.state == "in") Color(0xFFB9D8FF) else InkMuted, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                }
                 if (match.state == "pre" && match.kickoffTime.isNotBlank()) {
                     Text(match.kickoffTime, color = Color(0xFFB9CBE0), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(7.dp))
-                Button(onClick = onPin, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                    Text(if (isPinned) "Pinned" else "Pin", fontSize = 10.sp)
-                }
+                Text(if (isPinned) "● PINNED" else "+ PIN", Modifier.clickable { onPin() }.padding(horizontal = 8.dp, vertical = 5.dp), color = if (isPinned) Color(0xFFB9D8FF) else Electric, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
