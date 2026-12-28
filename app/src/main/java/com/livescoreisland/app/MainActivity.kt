@@ -400,135 +400,48 @@ class MainActivity : Activity() {
     private fun loadMatches() {
         if (refreshInProgress) return
         refreshInProgress = true
+        statusText.text = if (allMatches.isEmpty()) "Loading live scores…" else "Refreshing scores…"
 
-        thread(name = "score-loader") {
-            val successfulLeagues = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-            val freshMatches = java.util.concurrent.ConcurrentHashMap<String, Match>()
-
+        // One worldwide scoreboard request replaces 51 simultaneous league requests.
+        // League feeds can be fetched on demand from the competition screen later.
+        thread(name = "world-score-loader") {
+            var connection: HttpURLConnection? = null
+            var failure = false
+            val fresh = mutableListOf<Match>()
             try {
-                // Load the worldwide feed first so the screen can display quickly.
-                var globalConnection: HttpURLConnection? = null
-                try {
-                    globalConnection = URL(
-                        "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard"
-                    ).openConnection() as HttpURLConnection
-                    globalConnection.connectTimeout = 3500
-                    globalConnection.readTimeout = 4500
-                    globalConnection.setRequestProperty("Accept", "application/json")
-                    val response = globalConnection.inputStream.bufferedReader().use { it.readText() }
-                    val root = JSONObject(response)
-                    parseScoreboard(root, "all").forEach { match ->
-                        freshMatches[match.id] = match
-                    }
-                    successfulLeagues.add("all")
-                } catch (_: Exception) {
-                    // A failed worldwide feed should not prevent individual leagues loading.
-                } finally {
-                    globalConnection?.disconnect()
-                }
-
-                runOnUiThread {
-                    if (freshMatches.isNotEmpty()) {
-                        val firstBatch = freshMatches.values.toList()
-                        val firstBatchIds = firstBatch.mapTo(HashSet()) { it.id }
-                        allMatches.removeAll { it.league == "all" || it.id in firstBatchIds }
-                        allMatches.addAll(firstBatch)
-                        renderMatches()
-                        statusText.text =
-                            "${allMatches.count { it.state == "in" }} LIVE  •  ${allMatches.size} matches • updating leagues…"
-                        saveMatchesToCache(allMatches)
-                    } else if (allMatches.isEmpty()) {
-                        statusText.text = "Loading football scores…"
-                    }
-                }
-
-                // Fetch league feeds in parallel, with a bounded number of connections.
-                val executor = java.util.concurrent.Executors.newFixedThreadPool(8)
-                try {
-                    val jobs = leagues.map { league ->
-                        executor.submit {
-                            var connection: HttpURLConnection? = null
-                            try {
-                                connection = URL(
-                                    "https://site.api.espn.com/apis/site/v2/sports/soccer/$league/scoreboard"
-                                ).openConnection() as HttpURLConnection
-                                connection.connectTimeout = 3500
-                                connection.readTimeout = 4500
-                                connection.setRequestProperty("Accept", "application/json")
-                                val response = connection.inputStream.bufferedReader().use { it.readText() }
-                                val root = JSONObject(response)
-                                val parsed = parseScoreboard(root, league)
-                                successfulLeagues.add(league)
-                                parsed.forEach { match -> freshMatches[match.id] = match }
-                            } catch (_: Exception) {
-                                // Keep other competitions working if one ESPN source is unavailable.
-                            } finally {
-                                connection?.disconnect()
-                            }
-                        }
-                    }
-                    jobs.forEach { job ->
-                        try {
-                            job.get()
-                        } catch (_: Exception) {
-                            // Continue processing the remaining completed league requests.
-                        }
-                    }
-                } finally {
-                    executor.shutdownNow()
-                }
-
-                val completedMatches = freshMatches.values.toList()
-                runOnUiThread {
-                    if (successfulLeagues.isNotEmpty() && completedMatches.isNotEmpty()) {
-                        val refreshedLeagueIds = successfulLeagues
-                        val merged = linkedMapOf<String, Match>()
-
-                        // Retain cached matches only for sources that failed to refresh.
-                        allMatches.forEach { match ->
-                            if (match.league !in refreshedLeagueIds) {
-                                merged[match.id] = match
-                            }
-                        }
-                        completedMatches.forEach { match ->
-                            merged[match.id] = match
-                        }
-
-                        allMatches.clear()
-                        allMatches.addAll(merged.values)
-                        renderMatches()
-                        val liveCount = allMatches.count { it.state == "in" }
-                        val failedCount = leagues.size - successfulLeagues.count { it != "all" }
-                        statusText.text = buildString {
-                            append("$liveCount LIVE  •  ${allMatches.size} matches")
-                            if (failedCount > 0) append("  •  $failedCount sources unavailable")
-                        }
-                        saveMatchesToCache(allMatches)
-                    } else if (allMatches.isEmpty()) {
-                        statusText.text = "Scores unavailable. Check your connection and refresh."
-                        matchList.removeAllViews()
-                        matchList.addView(TextView(this).apply {
-                            text = "We couldn't reach the live-score provider. Saved scores will appear here when available."
-                            setTextColor(muted)
-                            textSize = 12f
-                            gravity = Gravity.CENTER
-                            setPadding(dp(18), dp(24), dp(18), dp(24))
-                            background = rounded(panel, 14)
-                        })
-                    } else {
-                        statusText.text = "Showing saved scores • refresh unavailable"
-                    }
-                    refreshInProgress = false
-                }
+                connection = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard").openConnection() as HttpURLConnection
+                connection.connectTimeout = 4000
+                connection.readTimeout = 5000
+                connection.setRequestProperty("Accept", "application/json")
+                connection.setRequestProperty("User-Agent", "LivescoreAndroid/1.0")
+                val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                fresh.addAll(parseScoreboard(root, "all"))
+                if (fresh.isEmpty()) failure = true
             } catch (_: Exception) {
-                runOnUiThread {
-                    if (allMatches.isEmpty()) {
-                        statusText.text = "Scores unavailable. Check your connection and refresh."
-                    } else {
-                        statusText.text = "Showing saved scores • refresh unavailable"
-                    }
-                    refreshInProgress = false
+                failure = true
+            } finally {
+                connection?.disconnect()
+            }
+            runOnUiThread {
+                if (!failure && fresh.isNotEmpty()) {
+                    allMatches.clear()
+                    allMatches.addAll(fresh.distinctBy { it.id })
+                    renderMatches()
+                    val liveCount = allMatches.count { it.state == "in" }
+                    statusText.text = liveCount.toString() + " LIVE  •  " + allMatches.size + " matches"
+                    saveMatchesToCache(allMatches)
+                } else if (allMatches.isNotEmpty()) {
+                    statusText.text = "Showing saved scores • refresh unavailable"
+                } else {
+                    statusText.text = "Scores unavailable. Check your connection and refresh."
+                    matchList.removeAllViews()
+                    matchList.addView(TextView(this).apply {
+                        text = "We couldn't reach the live-score provider. Try refreshing in a moment."
+                        setTextColor(muted); textSize = 12f; gravity = Gravity.CENTER
+                        setPadding(dp(18), dp(24), dp(18), dp(24)); background = rounded(panel, 14)
+                    })
                 }
+                refreshInProgress = false
             }
         }
     }
