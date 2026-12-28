@@ -3,6 +3,8 @@ package com.livescoreisland.app
 import android.app.*
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,6 +14,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.view.*
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -26,6 +29,7 @@ class FloatingScoreService : Service() {
     private val blue = Color.rgb(25, 76, 128)
     private val white = Color.WHITE
     private val maxOverlays = 5
+    private val crestCache = ConcurrentHashMap<String, Bitmap>()
 
     private data class Overlay(
         val id: String, val league: String, var home: String, var away: String,
@@ -154,9 +158,53 @@ class FloatingScoreService : Service() {
         scoreRow.addView(label(item.awayScore, 15f, white, true))
         root.addView(scoreRow)
         if (item.expanded) {
-            root.addView(label(item.home, 9f, white, true).apply { gravity=Gravity.CENTER; maxLines=1 })
+            root.addView(teamRow(item.home, item.homeLogo))
             root.addView(label("vs", 7f, Color.LTGRAY).apply { gravity=Gravity.CENTER })
-            root.addView(label(item.away, 9f, white, true).apply { gravity=Gravity.CENTER; maxLines=1 })
+            root.addView(teamRow(item.away, item.awayLogo))
+        }
+    }
+
+    private fun teamRow(name: String, logoUrl: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val crest = ImageView(this@FloatingScoreService).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = rounded(0xFF16304A.toInt(), 5)
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+            }
+            addView(crest, LinearLayout.LayoutParams(dp(19), dp(19)))
+            addView(label(name, 9f, white, true).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(5), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, dp(22), 1f))
+            loadCrest(logoUrl, crest)
+        }
+
+    private fun loadCrest(url: String, target: ImageView) {
+        if (url.isBlank()) return
+        crestCache[url]?.let { target.setImageBitmap(it); return }
+        thread(name = "popup-crest") {
+            var connection: HttpURLConnection? = null
+            var bitmap: Bitmap? = null
+            try {
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                if (bitmap != null) crestCache.putIfAbsent(url, bitmap!!)
+            } catch (_: Exception) {
+            } finally {
+                connection?.disconnect()
+            }
+            bitmap?.let { loaded ->
+                handler.post {
+                    if (target.isAttachedToWindow) target.setImageBitmap(loaded)
+                }
+            }
         }
     }
 
