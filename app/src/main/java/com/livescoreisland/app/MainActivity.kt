@@ -610,6 +610,10 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(body) })
             .setPositiveButton("CLOSE", null)
             .create()
+        var currentHomeScore = m.homeScore
+        var currentAwayScore = m.awayScore
+        var currentDetail = m.detail
+        var currentState = m.state
         fun section(title: String, value: String) {
             body.addView(label(title.uppercase(), 10f, Color.rgb(90, 160, 245), true).apply { setPadding(0, dp(15), 0, dp(5)) })
             body.addView(label(value, 13f, white, false).apply { setLineSpacing(dp(4).toFloat(), 1f) })
@@ -618,9 +622,9 @@ class MainActivity : Activity() {
             body.addView(label(leagueNames[m.league] ?: m.league.uppercase(), 10f, muted, true))
             body.addView(space(8))
             body.addView(label(m.home, 18f, white, true))
-            body.addView(label(m.homeScore + " - " + m.awayScore, 28f, white, true))
+            body.addView(label(currentHomeScore + " - " + currentAwayScore, 28f, white, true))
             body.addView(label(m.away, 18f, white, true))
-            body.addView(label(m.detail.uppercase(), 11f, if (m.state == "in") Color.rgb(65, 220, 150) else muted, true))
+            body.addView(label(currentDetail.uppercase(), 11f, if (currentState == "in") Color.rgb(65, 220, 150) else muted, true))
         }
         header()
         section("Match centre", "Loading match events and statistics…")
@@ -640,6 +644,15 @@ class MainActivity : Activity() {
                 val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 val competition = root.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
                 venueText = competition?.optJSONObject("venue")?.optString("fullName").orEmpty()
+                val statusType = competition?.optJSONObject("status")?.optJSONObject("type")
+                currentDetail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() } ?: currentDetail
+                currentState = statusType?.optString("state")?.takeIf { it.isNotBlank() } ?: currentState
+                val freshTeams = competition?.optJSONArray("competitors")
+                if (freshTeams != null) for (teamIndex in 0 until freshTeams.length()) {
+                    val freshTeam = freshTeams.optJSONObject(teamIndex) ?: continue
+                    if (freshTeam.optString("homeAway") == "home") currentHomeScore = freshTeam.optString("score", currentHomeScore)
+                    if (freshTeam.optString("homeAway") == "away") currentAwayScore = freshTeam.optString("score", currentAwayScore)
+                }
                 val plays = root.optJSONArray("plays")
                 val lines = mutableListOf<String>()
                 if (plays != null) for (i in 0 until plays.length()) {
