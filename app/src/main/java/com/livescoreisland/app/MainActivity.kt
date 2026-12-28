@@ -606,7 +606,53 @@ class MainActivity : Activity() {
             body.addView(hero)
             body.addView(space(9))
         }
+        fun matchActions() {
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val follow = actionButton(
+                if (followedTeams.contains(m.home) && followedTeams.contains(m.away)) "FOLLOWING TEAMS" else "FOLLOW TEAMS",
+                true
+            ) {
+                val names = arrayOf(m.home, m.away)
+                val checked = booleanArrayOf(followedTeams.contains(m.home), followedTeams.contains(m.away))
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("FOLLOW TEAMS")
+                    .setMultiChoiceItems(names, checked) { _, which, isChecked ->
+                        if (isChecked) followedTeams.add(names[which]) else followedTeams.remove(names[which])
+                    }
+                    .setPositiveButton("SAVE") { _, _ ->
+                        getSharedPreferences("lousic_scores", MODE_PRIVATE).edit()
+                            .putStringSet("followed_teams", followedTeams.toSet()).apply()
+                        renderMatches()
+                        Toast.makeText(this@MainActivity, "Team preferences saved.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("CANCEL", null)
+                    .show()
+            }
+            actions.addView(follow, LinearLayout.LayoutParams(0, dp(40), 1f))
+            val share = actionButton("SHARE MATCH", false) {
+                val shareText = buildString {
+                    append(m.home).append(" ").append(currentHomeScore).append(" - ")
+                    append(currentAwayScore).append(" ").append(m.away).append("\\n")
+                    append(leagueNames[m.league] ?: m.league.uppercase()).append(" • ")
+                    append(currentDetail).append("\\n")
+                    append("Follow live football on Lousic Livescore.")
+                }
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, m.home + " vs " + m.away)
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }, "Share match"))
+            }
+            val shareLp = LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(7) }
+            actions.addView(share, shareLp)
+            body.addView(actions)
+            body.addView(space(7))
+        }
         header()
+        matchActions()
         section("Match centre", "Loading match events and statistics…")
         dialog.show()
         body.alpha = 0f
@@ -696,6 +742,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 body.removeAllViews()
                 header()
+                matchActions()
                 if (failure.isNotBlank()) section("Match details", failure) else {
                     if (intelligence != null) addIntelligenceCard(body, m, intelligence!!)
                     section("Venue", venueText.ifBlank { "Venue information not supplied." })
