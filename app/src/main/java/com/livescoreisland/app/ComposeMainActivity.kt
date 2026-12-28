@@ -192,6 +192,7 @@ private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers
 @Composable
 private fun LousicScoreApp(permissionGranted: Boolean) {
     val context = LocalContext.current
+    val uiScope = rememberCoroutineScope()
     val hasOverlay = permissionGranted
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
@@ -210,18 +211,26 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         refreshing = true
         val result = loadLiveMatches()
         if (result.isNotEmpty()) {
+            // Only an increase in the combined score is a goal. Score corrections
+            // must update immediately without playing a false goal animation.
             val changed = result.firstOrNull { m ->
-                val score = "${m.homeScore}-${m.awayScore}"
                 val old = previousScores[m.id]
-                old != null && old != score && m.state == "in"
-            }
-            if (changed != null) {
-                goalMatch = changed.id
-                delay(1100)
-                goalMatch = null
+                if (old == null || m.state != "in") false
+                else {
+                    val oldHome = old.substringBefore("-").toIntOrNull() ?: 0
+                    val oldAway = old.substringAfter("-", "").toIntOrNull() ?: 0
+                    m.homeScore + m.awayScore > oldHome + oldAway
+                }
             }
             previousScores = result.associate { it.id to "${it.homeScore}-${it.awayScore}" }
             matches = result
+            if (changed != null) {
+                goalMatch = changed.id
+                uiScope.launch {
+                    delay(1100)
+                    if (goalMatch == changed.id) goalMatch = null
+                }
+            }
             error = null
         } else if (matches.isEmpty()) {
             error = "Could not connect to live football data. Check your internet and try again."
@@ -261,7 +270,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                     Text("●  $liveCount LIVE", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("↻", Modifier.clickable { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { refresh() } }.padding(8.dp), color = Color.White, fontSize = 22.sp)
+                Text("↻", Modifier.clickable { uiScope.launch { refresh() } }.padding(8.dp), color = Color.White, fontSize = 22.sp)
             }
             if (!hasOverlay) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF18385B)), shape = RoundedCornerShape(18.dp)) {
