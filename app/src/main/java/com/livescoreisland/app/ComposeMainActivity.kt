@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -75,11 +77,17 @@ private val competitions = listOf(
 )
 
 class ComposeMainActivity : ComponentActivity() {
+    var overlayPermissionGranted by mutableStateOf(false)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(7, 20, 38)
         window.navigationBarColor = android.graphics.Color.rgb(7, 20, 38)
-        setContent { LousicScoreApp() }
+        overlayPermissionGranted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+        setContent { LousicScoreApp(overlayPermissionGranted) }
+    }
+    override fun onResume() {
+        super.onResume()
+        overlayPermissionGranted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
     }
 }
 
@@ -148,9 +156,9 @@ private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers
 }
 
 @Composable
-private fun LousicScoreApp() {
+private fun LousicScoreApp(permissionGranted: Boolean) {
     val context = LocalContext.current
-    var hasOverlay by remember { mutableStateOf(Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)) }
+    val hasOverlay = permissionGranted
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
     var filter by remember { mutableStateOf("ALL") }
@@ -233,7 +241,7 @@ private fun LousicScoreApp() {
             }
             Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (refreshing) "UPDATING…" else "AUTO REFRESH • 30 SEC", color = InkMuted, fontSize = 9.sp)
+                Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 30s", color = InkMuted, fontSize = 9.sp)
             }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -266,7 +274,6 @@ private fun LousicScoreApp() {
                             onPin = {
                                 if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
                                     context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                                    hasOverlay = false
                                 } else {
                                     pinned = pinned + match.id
                                     val intent = Intent(context, FloatingScoreService::class.java).apply {
@@ -303,14 +310,14 @@ private fun LousicScoreApp() {
                         Text(match.league, color = InkMuted, fontSize = 10.sp)
                         Spacer(Modifier.height(18.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                            TeamBadge(match.home, Color(0xFF328BFF))
+                            TeamBadge(match.home, Color(0xFF328BFF), logoUrl = match.homeLogo)
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 AnimatedContent(targetState = "${match.homeScore}  –  ${match.awayScore}", label = "score") {
                                     Text(it, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
                                 }
                                 Text(match.detail, color = if (match.state == "in") Mint else InkMuted, fontSize = 12.sp)
                             }
-                            TeamBadge(match.away, Color(0xFF42D9A0))
+                            TeamBadge(match.away, Color(0xFF42D9A0), logoUrl = match.awayLogo)
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(when (match.state) { "in" -> "LIVE MATCH"; "post" -> "FULL TIME"; else -> "FIXTURE" }, color = Electric, fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -344,13 +351,13 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TeamBadge(match.home, Color(0xFF328BFF), 27)
+                    TeamBadge(match.home, Color(0xFF328BFF), 27, match.homeLogo)
                     Text(match.home, Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(match.homeScore.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.scale(if (goal) scale else 1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TeamBadge(match.away, Color(0xFF42D9A0), 27)
+                    TeamBadge(match.away, Color(0xFF42D9A0), 27, match.awayLogo)
                     Text(match.away, Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text(match.awayScore.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.scale(if (goal) scale else 1f))
@@ -368,8 +375,13 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
 }
 
 @Composable
-private fun TeamBadge(name: String, tint: Color, size: Int = 42) {
-    Box(Modifier.size(size.dp).background(tint.copy(alpha = .16f), CircleShape), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), color = tint, fontWeight = FontWeight.Black, fontSize = (size / 2.5).sp)
+private fun TeamBadge(name: String, tint: Color, size: Int = 42, logoUrl: String = "") {
+    Box(Modifier.size(size.dp).background(tint.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
+        if (logoUrl.isNotBlank()) {
+            AsyncImage(model = logoUrl, contentDescription = "$name crest",
+                modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)
+        } else {
+            Text(name.take(1).uppercase(), color = tint, fontWeight = FontWeight.Black, fontSize = (size / 2.5).sp)
+        }
     }
 }
