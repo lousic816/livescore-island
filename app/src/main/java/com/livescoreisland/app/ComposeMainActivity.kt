@@ -13,6 +13,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -353,7 +355,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     val liveCount = matches.count { it.state == "in" }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Electric, background = Navy, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
-        Column(Modifier.fillMaxSize().background(Navy)) {
+        Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("LOUSIC  /  FOOTBALL", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
@@ -380,46 +382,6 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 15s", color = InkMuted, fontSize = 9.sp)
             }
-            var showAnimationLab by remember { mutableStateOf(false) }
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
-                Text("POP-UP ANIMATION LAB", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Black,
-                    modifier = Modifier.clickable { showAnimationLab = !showAnimationLab }.padding(vertical = 7.dp))
-                if (showAnimationLab) {
-                    Text("Fake match • no live data changes", color = InkMuted, fontSize = 10.sp)
-                    val demoEvents = listOf("goal" to "GOAL", "goal-away" to "AWAY GOAL",
-                        "yellow" to "YELLOW", "red" to "RED", "penalty_goal" to "PENALTY GOAL",
-                        "penalty_saved" to "SAVED", "penalty_missed" to "MISSED",
-                        "var_confirmed" to "VAR OK", "var_overturned" to "VAR OVERTURN",
-                        "kickoff" to "KICK-OFF", "halftime" to "HALF-TIME", "fulltime" to "FULL-TIME")
-                    demoEvents.chunked(4).forEach { group ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            group.forEach { (eventType, title) ->
-                                OutlinedButton(onClick = {
-                                    if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
-                                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                                    } else {
-                                        val demo = Intent(context, FloatingScoreService::class.java).apply {
-                                            putExtra("event", "animation-lab-demo")
-                                            putExtra("league", "demo")
-                                            putExtra("home", "Blue City"); putExtra("away", "Red United")
-                                            putExtra("score", if (eventType == "goal-away") "2 - 2" else "2 - 1")
-                                            putExtra("status", "67′")
-                                            putExtra("fake", true)
-                                            putExtra("simulate_event", true)
-                                            putExtra("event_team", if (eventType == "goal-away") "away" else "home")
-                                            putExtra("event_type", if (eventType == "goal-away") "goal" else eventType)
-                                            putExtra("event_detail", "Demo Player • 67′")
-                                        }
-                                        if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, demo) else context.startService(demo)
-                                    }
-                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 2.dp)) {
-                                    Text(title, fontSize = 9.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 placeholder = { Text("Search teams or competitions", color = InkMuted) }, singleLine = true,
@@ -434,7 +396,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             if (error != null) {
                 Text(error!!, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), color = if (matches.isEmpty()) Color(0xFFFFB86B) else InkMuted, fontSize = 11.sp)
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 if (loading && matches.isEmpty()) item { Text("Loading live fixtures from football data…", Modifier.padding(22.dp), color = InkMuted) }
                 val groups = visible.groupBy { it.league }
                 groups.forEach { (league, fixtures) ->
@@ -444,7 +406,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                             Text(league, Modifier.padding(start = 9.dp), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                         }
                     }
-                    items(fixtures, key = { it.id }) { match ->
+                    fixtures.forEach { match ->
                         val changed = goalMatch == match.id
                         MatchCard(match, match.id in pinned, changed, goalScale,
                             onSelect = { selected = match },
