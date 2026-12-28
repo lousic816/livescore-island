@@ -1,5 +1,6 @@
 name: Build Lousic Livescore APK
 # Sportradar integration validation
+# Validate the current Appwrite-backed Android client.
 on:
   push:
     branches: [ main, sportradar-appwrite-integration ]
