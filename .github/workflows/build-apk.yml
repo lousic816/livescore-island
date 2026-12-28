@@ -1,6 +1,4 @@
-name: Build Lousic Livescore APK
-# Sportradar integration validation
-# Validate the current Appwrite-backed Android client.
+name: Build Lousic Soccer APK
 on:
   push:
     branches: [ main, sportradar-appwrite-integration ]
@@ -11,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Download source archive (avoids Git SHA algorithm mismatch)
+      - name: Download source archive
         run: |
           mkdir -p source
           curl -fL https://codeload.github.com/lousic816/livescore-island/tar.gz/${GITHUB_SHA} -o source.tar.gz
@@ -30,13 +28,30 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.9.4'
-      - name: Build debug APK
+      - name: Prepare private release signing key
+        env:
+          LOUSIC_KEYSTORE_BASE64: ${{ secrets.LOUSIC_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$LOUSIC_KEYSTORE_BASE64" || { echo "Missing LOUSIC_KEYSTORE_BASE64 repository secret"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/lousic-signing"
+          echo "$LOUSIC_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/lousic-signing/release.jks"
+          chmod 600 "$RUNNER_TEMP/lousic-signing/release.jks"
+      - name: Run tests, lint and build signed release APK
         working-directory: source
-        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-      - name: Upload APK
+        env:
+          LOUSIC_KEYSTORE_PATH: ${{ runner.temp }}/lousic-signing/release.jks
+          LOUSIC_KEYSTORE_PASSWORD: ${{ secrets.LOUSIC_KEYSTORE_PASSWORD }}
+          LOUSIC_KEY_ALIAS: ${{ secrets.LOUSIC_KEY_ALIAS }}
+          LOUSIC_KEY_PASSWORD: ${{ secrets.LOUSIC_KEY_PASSWORD }}
+        run: |
+          test -n "$LOUSIC_KEYSTORE_PASSWORD"
+          test -n "$LOUSIC_KEY_ALIAS"
+          test -n "$LOUSIC_KEY_PASSWORD"
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v7
         with:
-          name: Lousic-Livescore-APK
-          path: source/app/build/outputs/apk/debug/app-debug.apk
+          name: Lousic-Soccer-Release-APK
+          path: source/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
