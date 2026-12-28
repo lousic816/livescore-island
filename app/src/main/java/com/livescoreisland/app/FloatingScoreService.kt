@@ -35,10 +35,10 @@ class FloatingScoreService : Service() {
     private lateinit var wm: WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val overlays = java.util.concurrent.ConcurrentHashMap<String, Overlay>()
-    private val blue = Color.rgb(24, 105, 210)
-    private val navy = Color.rgb(9, 25, 46)
-    private val softWhite = Color.rgb(232, 241, 252)
-    private val mutedBlue = Color.rgb(153, 184, 219)
+    private val blue = Color.rgb(35, 126, 235)
+    private val navy = Color.rgb(7, 20, 39)
+    private val softWhite = Color.rgb(239, 246, 255)
+    private val mutedBlue = Color.rgb(160, 190, 224)
     private val white = Color.WHITE
     private val maxOverlays = 5
     private val crestCache = ConcurrentHashMap<String, Bitmap>()
@@ -111,7 +111,7 @@ class FloatingScoreService : Service() {
             eventBanner = null,
             kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty(),
             eventTeam = intent?.getStringExtra("event_team") ?: "home",
-            popupWidth = 156
+            popupWidth = 164
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -130,7 +130,7 @@ class FloatingScoreService : Service() {
     private fun popupBackground() = GradientDrawable().apply {
         setColor(navy)
         cornerRadius = dp(24).toFloat()
-        setStroke(dp(1), 0xFF2878D0.toInt())
+        setStroke(dp(1), 0xFF398BFA.toInt())
     }
     private fun label(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
@@ -142,14 +142,14 @@ class FloatingScoreService : Service() {
     private fun attach(item: Overlay) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(3), dp(5), dp(3))
+            setPadding(dp(7), dp(6), dp(7), dp(6))
             background = popupBackground()
             elevation = dp(9).toFloat()
         }
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val prefs = getSharedPreferences("popup_preferences", MODE_PRIVATE)
-        val fixedWidth = 156
+        val fixedWidth = 164
         val p = WindowManager.LayoutParams(
             dp(fixedWidth), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -250,7 +250,7 @@ class FloatingScoreService : Service() {
     private fun render(item: Overlay) {
         val root = item.view ?: return
         root.removeAllViews()
-        val desiredWidth = if (item.expanded) 252 else 156
+        val desiredWidth = if (item.expanded) 276 else 164
         item.params?.let { params ->
             if (params.width != dp(desiredWidth)) {
                 params.width = dp(desiredWidth)
@@ -270,9 +270,9 @@ class FloatingScoreService : Service() {
                 background = rounded(
                     when (item.eventType) {
                         "halftime" -> blue
-                        "fulltime" -> Color.rgb(31, 115, 91)
-                        "goal" -> if (item.eventTeam.equals("away", true)) Color.rgb(78, 190, 155) else blue
-                        "red" -> Color.rgb(176, 48, 42)
+                        "fulltime" -> Color.rgb(35, 126, 235)
+                        "goal" -> blue
+                        "red" -> Color.rgb(190, 48, 62)
                         else -> Color.rgb(49, 105, 170)
                     }, 8
                 )
@@ -281,8 +281,8 @@ class FloatingScoreService : Service() {
         }
         if (!item.expanded) {
             val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(1), dp(2), dp(1)) }
-            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
-            compact.addView(label(item.homeScore + " – " + item.awayScore, 13f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), 0) }, LinearLayout.LayoutParams(0, dp(22), 1f))
+            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
+            compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), 0) }, LinearLayout.LayoutParams(0, dp(22), 1f))
             compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
             item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(blue, 12); setPadding(dp(4), dp(2), dp(4), dp(2)) }
             compact.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(18)).apply { leftMargin = dp(3) })
@@ -301,10 +301,10 @@ class FloatingScoreService : Service() {
             val matchRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(7), dp(2), dp(7))
+                setPadding(dp(4), dp(11), dp(4), dp(11))
             }
-            matchRow.addView(teamBlock(item.home, item.homeLogo), LinearLayout.LayoutParams(0, dp(76), 1f))
-            matchRow.addView(label(item.homeScore + " : " + item.awayScore, 23f, Color.WHITE, true).apply {
+            matchRow.addView(teamBlock(item.home, item.homeLogo), LinearLayout.LayoutParams(0, dp(92), 1f))
+            matchRow.addView(label(item.homeScore + " : " + item.awayScore, 27f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
             })
@@ -358,14 +358,14 @@ class FloatingScoreService : Service() {
                 background = rounded(Color.rgb(20, 58, 99), 8)
                 setPadding(dp(3), dp(3), dp(3), dp(3))
             }
-            addView(crest, LinearLayout.LayoutParams(dp(38), dp(38)))
-            addView(label(name, 10f, softWhite, true).apply {
+            addView(crest, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(label(name, 11f, softWhite, true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
                 setPadding(dp(2), dp(5), dp(2), 0)
-            }, LinearLayout.LayoutParams(-1, dp(31)))
+            }, LinearLayout.LayoutParams(-1, dp(35)))
             loadCrest(logoUrl, crest)
         }
 
@@ -505,8 +505,8 @@ class FloatingScoreService : Service() {
         }
         val accent = when {
             type == "yellow" -> Color.rgb(246, 194, 54)
-            type == "goal" -> if (item.eventTeam.equals("away", true)) Color.rgb(42, 218, 160) else Color.rgb(49, 145, 255)
-            type == "red" || type.startsWith("penalty") -> Color.rgb(230, 65, 70)
+            type == "goal" -> blue
+            type == "red" || type.startsWith("penalty") -> Color.rgb(210, 48, 65)
             type.startsWith("var") -> Color.rgb(55, 145, 255)
             else -> Color.rgb(70, 190, 150)
         }
@@ -634,9 +634,16 @@ class FloatingScoreService : Service() {
                             else if (team.optString("homeAway") == "away") newAway = team.optString("score", item.awayScore)
                         }
                     }
-                    val statusType = comp?.optJSONObject("status")?.optJSONObject("type")
+                    val statusObject = comp?.optJSONObject("status")
+                    val statusType = statusObject?.optJSONObject("type")
                     newDetail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() }
+                        ?: statusType?.optString("detail")?.takeIf { it.isNotBlank() }
                     newState = statusType?.optString("state")?.takeIf { it.isNotBlank() }
+                    if (statusType?.optBoolean("completed", false) == true ||
+                        statusType?.optString("name").orEmpty().lowercase() in setOf("status_final", "final", "full_time")) {
+                        newState = "post"
+                        if (newDetail.isNullOrBlank()) newDetail = "FT"
+                    }
 
                     // Read real chronological play records. First response is only a
                     // baseline, preventing old events from replaying when a popup opens.
@@ -663,8 +670,8 @@ class FloatingScoreService : Service() {
                             val lower = latest.text.lowercase()
                             val scoring = latest.scoring
                             val kind = when {
-                                lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") -> "red"
-                                lower.contains("yellow card") || lower.contains("booked") || lower.contains("caution") -> "yellow"
+                                lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") || lower.contains("dismissed") || lower.contains("expelled") -> "red"
+                                lower.contains("yellow card") || lower.contains("booked") || lower.contains("caution") || lower.contains("cautioned") -> "yellow"
                                 lower.contains("var") || lower.contains("video assistant referee") -> "var"
                                 lower.contains("penalty") && lower.contains("saved") -> "penalty_saved"
                                 lower.contains("penalty") && (lower.contains("missed") || lower.contains("wide")) -> "penalty_missed"
@@ -697,9 +704,11 @@ class FloatingScoreService : Service() {
                                 item.statusBaselineLoaded = true
                             } else if (incomingDetail.isNotBlank() || newState != null) {
                                 val wasHalf = previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
-                                val isHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht"
+                                val isHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
+                                    newState?.lowercase() in setOf("halftime", "half_time", "break")
                                 val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
-                                val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" || newState == "post"
+                                val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" ||
+                                    newState?.lowercase() in setOf("post", "final", "completed")
                                 if (isHalf && !wasHalf) detectedStatusEvent = "halftime"
                                 else if (isFull && !wasFull) detectedStatusEvent = "fulltime"
                             }
