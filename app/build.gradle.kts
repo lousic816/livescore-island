@@ -12,9 +12,21 @@ android {
         versionCode = 4
         versionName = "2.0"
     }
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("LOUSIC_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("LOUSIC_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("LOUSIC_KEY_ALIAS")
+                keyPassword = System.getenv("LOUSIC_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures { compose = true }
