@@ -120,6 +120,10 @@ class FloatingScoreService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun popupBackground() = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(0xF21B3654.toInt(), 0xF2091A2E.toInt())
+    ).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1), 0x663C95FF) }
     private fun label(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
             text = value; setTextColor(color); textSize = size
@@ -131,7 +135,7 @@ class FloatingScoreService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(3), dp(5), dp(3))
-            background = rounded(0xF20A1D35.toInt(), 11)
+            background = popupBackground()
             elevation = dp(9).toFloat()
         }
         item.view = root
@@ -401,7 +405,7 @@ class FloatingScoreService : Service() {
             super.onDraw(canvas)
             val y = height * .5f - (kotlin.math.sin(progress * Math.PI).toFloat() * dp(3))
             val start = dp(12).toFloat()
-            val end = width - dp(18).toFloat()
+            val end = width - dp(5).toFloat()
             val x = start + (end - start) * progress
             val goalX = width - dp(10).toFloat()
             val goalTop = y - dp(11).toFloat()
@@ -478,7 +482,8 @@ class FloatingScoreService : Service() {
         }
         val accent = when {
             type == "yellow" -> Color.rgb(246, 194, 54)
-            type == "red" || type == "goal" || type.startsWith("penalty") -> Color.rgb(230, 65, 70)
+            type == "goal" -> if (item.eventTeam.equals("away", true)) Color.rgb(42, 218, 160) else Color.rgb(49, 145, 255)
+            type == "red" || type.startsWith("penalty") -> Color.rgb(230, 65, 70)
             type.startsWith("var") -> Color.rgb(55, 145, 255)
             else -> Color.rgb(70, 190, 150)
         }
@@ -510,7 +515,7 @@ class FloatingScoreService : Service() {
                 item.eventRunning = false
                 root.animate().cancel()
                 root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260L).withEndAction {
-                    root.background = rounded(0xF20A1D35.toInt(), 11)
+                    root.background = popupBackground()
                     render(item)
                 }.start()
                 return
