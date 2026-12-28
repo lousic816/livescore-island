@@ -787,7 +787,7 @@ class FloatingScoreService : Service() {
                             val scoreIncreased = homeNow + awayNow > oldHome + oldAway
                             if (scoreIncreased) {
                                 item.eventTeam = if (homeNow > oldHome) "home" else "away"
-                                playEventSequence(item, "goal", detectedEvent?.second ?: ("SCORE UPDATE • " + item.detail))
+                                playEventSequence(item, "goal", detectedEvent?.second ?: "SCORER UNAVAILABLE")
                             } else if (detectedEvent != null) {
                                 val team = detectedTeam.orEmpty()
                                 item.eventTeam = if (team.equals(item.away, true)) "away" else "home"
