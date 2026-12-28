@@ -249,8 +249,7 @@ private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers
 
 private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withContext(Dispatchers.IO) {
     try {
-        val encodedId = java.net.URLEncoder.encode(match.id, "UTF-8")
-        val root = callLousicScoresFunction("/?feed=match&matchId=$encodedId")
+        val root = callLousicScoresFunction("/?feed=match&matchId=${match.id}")
         val timeline = root.optJSONArray("timeline") ?: root.optJSONArray("events") ?: return@withContext emptyList()
         buildList {
             for (i in 0 until timeline.length()) {
