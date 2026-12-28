@@ -250,6 +250,18 @@ class FloatingScoreService : Service() {
     private fun render(item: Overlay) {
         val root = item.view ?: return
         root.removeAllViews()
+        val desiredWidth = if (item.expanded) 252 else 156
+        item.params?.let { params ->
+            if (params.width != dp(desiredWidth)) {
+                params.width = dp(desiredWidth)
+                try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+                val maxX = (resources.displayMetrics.widthPixels - dp(desiredWidth)).coerceAtLeast(0)
+                if (params.x > maxX) {
+                    params.x = maxX
+                    try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+                }
+            }
+        }
         val live = item.state == "in"
         item.eventBanner?.let { event ->
             val banner = label(event.uppercase(), 15f, Color.WHITE, true).apply {
@@ -286,15 +298,20 @@ class FloatingScoreService : Service() {
             root.addView(label(item.league.replace('.', ' ').uppercase(), 8f, mutedBlue, true).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(3))
             })
-            val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            scoreRow.addView(label(shortName(item.home), 10f, softWhite, true),
-                LinearLayout.LayoutParams(0, dp(28), 1f))
-            scoreRow.addView(label(item.homeScore + " : " + item.awayScore, 19f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-            scoreRow.addView(label(shortName(item.away), 10f, softWhite, true).apply { gravity = Gravity.RIGHT },
-                LinearLayout.LayoutParams(0, dp(28), 1f))
-            root.addView(scoreRow)
-            root.addView(teamRow(item.home, item.homeLogo))
-            root.addView(teamRow(item.away, item.awayLogo))
+            val matchRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(7), dp(2), dp(7))
+            }
+            matchRow.addView(teamBlock(item.home, item.homeLogo), LinearLayout.LayoutParams(0, dp(76), 1f))
+            matchRow.addView(label(item.homeScore + " : " + item.awayScore, 23f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(5), 0, dp(5), 0)
+            })
+            matchRow.addView(teamBlock(item.away, item.awayLogo), LinearLayout.LayoutParams(0, dp(76), 1f))
+            root.addView(matchRow)
+            val separator = View(this).apply { setBackgroundColor(0xFF24486D.toInt()) }
+            root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)))
             root.addView(label(if (live) "● LIVE  •  " + clockLabel(item) else item.detail.ifBlank { "MATCH SCHEDULED" }.uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(3))
             })
@@ -332,22 +349,23 @@ class FloatingScoreService : Service() {
             handler.postDelayed(this, 1000L)
         }
     }
-    private fun teamRow(name: String, logoUrl: String): LinearLayout =
+    private fun teamBlock(name: String, logoUrl: String): LinearLayout =
         LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             val crest = ImageView(this@FloatingScoreService).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                background = rounded(Color.rgb(20, 58, 99), 6)
-                setPadding(dp(2), dp(2), dp(2), dp(2))
+                background = rounded(Color.rgb(20, 58, 99), 8)
+                setPadding(dp(3), dp(3), dp(3), dp(3))
             }
-            addView(crest, LinearLayout.LayoutParams(dp(15), dp(15)))
-            addView(label(name, 9f, softWhite, true).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                maxLines = 1
+            addView(crest, LinearLayout.LayoutParams(dp(38), dp(38)))
+            addView(label(name, 10f, softWhite, true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(dp(5), 0, 0, 0)
-            }, LinearLayout.LayoutParams(0, dp(17), 1f))
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                setPadding(dp(2), dp(5), dp(2), 0)
+            }, LinearLayout.LayoutParams(-1, dp(31)))
             loadCrest(logoUrl, crest)
         }
 
