@@ -22,12 +22,35 @@ class MainActivity : Activity() {
     private lateinit var matchList: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var refreshButton: TextView
-    private val leagues = listOf("eng.1", "eng.2", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "bra.1", "bra.2", "arg.1", "mex.1", "usa.1", "ned.1", "por.1", "sco.1", "tur.1", "sa.1", "jpn.1", "aus.1", "idn.1")
-    private val leagueNames = mapOf("eng.1" to "PREMIER LEAGUE", "eng.2" to "CHAMPIONSHIP", "esp.1" to "LA LIGA", "ita.1" to "SERIE A", "ger.1" to "BUNDESLIGA", "fra.1" to "LIGUE 1", "uefa.champions" to "UEFA CHAMPIONS LEAGUE", "uefa.europa" to "UEFA EUROPA LEAGUE", "uefa.europa.conf" to "UEFA CONFERENCE LEAGUE", "bra.1" to "BRAZIL SERIE A", "bra.2" to "BRAZIL SERIE B", "arg.1" to "ARGENTINA PRIMERA", "mex.1" to "MEXICAN LIGA MX", "usa.1" to "MLS", "ned.1" to "DUTCH EREDIVISIE", "por.1" to "PORTUGAL PRIMEIRA LIGA", "sco.1" to "SCOTTISH PREMIERSHIP", "tur.1" to "TURKISH SUPER LIG", "sa.1" to "SAUDI PRO LEAGUE", "jpn.1" to "JAPAN J1 LEAGUE", "aus.1" to "AUSTRALIA A-LEAGUE", "idn.1" to "INDONESIA LIGA 1")
+    // Worldwide competitions exposed by the ESPN public scoreboard API.
+    private val leagues = listOf(
+        "eng.1","eng.2","eng.3","eng.4","esp.1","esp.2","esp.3","ita.1","ita.2","ita.3",
+        "ger.1","ger.2","fra.1","fra.2","uefa.champions","uefa.europa","uefa.europa.conf","uefa.nations",
+        "bra.1","bra.2","arg.1","mex.1","mex.2","usa.1","usa.2","usa.nwsl","ned.1","por.1","sco.1","tur.1","sa.1",
+        "jpn.1","jpn.2","aus.1","aus.2","idn.1","kor.1","chn.1","ind.1","tha.1","rsa.1","egy.1","mar.1",
+        "uru.1","chi.1","col.1","ecu.1","per.1","par.1","bol.1","conmebol.libertadores","conmebol.sudamericana"
+    )
+    private val leagueNames = mapOf(
+        "eng.1" to "ENGLISH PREMIER LEAGUE","eng.2" to "ENGLISH CHAMPIONSHIP","eng.3" to "ENGLISH LEAGUE ONE","eng.4" to "ENGLISH LEAGUE TWO",
+        "esp.1" to "LA LIGA","esp.2" to "SPANISH SEGUNDA","esp.3" to "SPANISH TERCERA",
+        "ita.1" to "ITALIAN SERIE A","ita.2" to "ITALIAN SERIE B","ita.3" to "ITALIAN SERIE C",
+        "ger.1" to "GERMAN BUNDESLIGA","ger.2" to "GERMAN 2. BUNDESLIGA","fra.1" to "FRENCH LIGUE 1","fra.2" to "FRENCH LIGUE 2",
+        "uefa.champions" to "UEFA CHAMPIONS LEAGUE","uefa.europa" to "UEFA EUROPA LEAGUE","uefa.europa.conf" to "UEFA CONFERENCE LEAGUE","uefa.nations" to "UEFA NATIONS LEAGUE",
+        "bra.1" to "BRAZIL SERIE A","bra.2" to "BRAZIL SERIE B","arg.1" to "ARGENTINA PRIMERA","mex.1" to "MEXICAN LIGA MX","mex.2" to "MEXICAN LIGA DE EXPANSION",
+        "usa.1" to "MLS","usa.2" to "USL CHAMPIONSHIP","usa.nwsl" to "NWSL","ned.1" to "DUTCH EREDIVISIE","por.1" to "PORTUGAL PRIMEIRA LIGA",
+        "sco.1" to "SCOTTISH PREMIERSHIP","tur.1" to "TURKISH SUPER LIG","sa.1" to "SAUDI PRO LEAGUE",
+        "jpn.1" to "JAPAN J1 LEAGUE","jpn.2" to "JAPAN J2 LEAGUE","aus.1" to "AUSTRALIA A-LEAGUE","aus.2" to "AUSTRALIA A-LEAGUE 2",
+        "idn.1" to "INDONESIA LIGA 1","kor.1" to "KOREA K LEAGUE 1","chn.1" to "CHINA SUPER LEAGUE","ind.1" to "INDIAN SUPER LEAGUE",
+        "tha.1" to "THAI LEAGUE 1","rsa.1" to "SOUTH AFRICAN PREMIERSHIP","egy.1" to "EGYPTIAN PREMIER LEAGUE","mar.1" to "MOROCCAN BOTOLA",
+        "uru.1" to "URUGUAY PRIMERA","chi.1" to "CHILEAN PRIMERA","col.1" to "COLOMBIAN PRIMERA","ecu.1" to "ECUADOR SERIE A",
+        "per.1" to "PERU LIGA 1","par.1" to "PARAGUAY PRIMERA","bol.1" to "BOLIVIA DIVISION PROFESIONAL",
+        "conmebol.libertadores" to "CONMEBOL LIBERTADORES","conmebol.sudamericana" to "CONMEBOL SUDAMERICANA"
+    )
     private val allMatches = mutableListOf<Match>()
     private var selected: Match? = null
     private var activeFilter = "ALL"
     private val favouriteMatches = mutableSetOf<String>()
+    private val followedTeams = mutableSetOf<String>()
     private val crestCache = mutableMapOf<String, Bitmap>()
     @Volatile private var refreshInProgress = false
 
@@ -43,6 +66,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
         favouriteMatches.addAll(getSharedPreferences("lousic_scores", MODE_PRIVATE).getStringSet("favourite_matches", emptySet()) ?: emptySet())
+        followedTeams.addAll(getSharedPreferences("lousic_scores", MODE_PRIVATE).getStringSet("followed_teams", emptySet()) ?: emptySet())
         buildHome()
         loadMatches()
     }
