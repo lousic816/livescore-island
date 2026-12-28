@@ -49,7 +49,7 @@ class FloatingScoreService : Service() {
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
-        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 164,
+        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 144,
         val scorers: MutableList<String> = mutableListOf(),
         var eventBaselineLoaded: Boolean = false, var statusBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
@@ -108,7 +108,7 @@ class FloatingScoreService : Service() {
             eventBanner = null,
             kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty(),
             eventTeam = intent?.getStringExtra("event_team") ?: "home",
-            popupWidth = 164
+            popupWidth = 144
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -125,9 +125,9 @@ class FloatingScoreService : Service() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
     private fun popupBackground() = GradientDrawable().apply {
-        setColor(Color.WHITE)
-        cornerRadius = dp(28).toFloat()
-        setStroke(dp(1), 0xFFE4EAF2.toInt())
+        setColor(Color.rgb(9, 25, 46))
+        cornerRadius = dp(24).toFloat()
+        setStroke(dp(1), 0xFF24466B.toInt())
     }
     private fun label(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
@@ -139,14 +139,14 @@ class FloatingScoreService : Service() {
     private fun attach(item: Overlay) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(7), dp(5), dp(7), dp(5))
+            setPadding(dp(5), dp(3), dp(5), dp(3))
             background = popupBackground()
             elevation = dp(9).toFloat()
         }
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val prefs = getSharedPreferences("popup_preferences", MODE_PRIVATE)
-        val fixedWidth = 164
+        val fixedWidth = 144
         val p = WindowManager.LayoutParams(
             dp(fixedWidth), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -266,11 +266,11 @@ class FloatingScoreService : Service() {
         }
         if (!item.expanded) {
             val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(1), dp(2), dp(1)) }
-            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(22), dp(22)))
-            compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.rgb(20, 34, 52), true).apply { gravity = Gravity.CENTER; setPadding(dp(5), 0, dp(5), 0) }, LinearLayout.LayoutParams(0, dp(27), 1f))
-            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(22), dp(22)))
-            item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(Color.rgb(25, 112, 220), 14); setPadding(dp(6), dp(3), dp(6), dp(3)) }
-            compact.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(22)).apply { leftMargin = dp(5) })
+            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(18), dp(18)))
+            compact.addView(label(item.homeScore + " – " + item.awayScore, 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), 0) }, LinearLayout.LayoutParams(0, dp(22), 1f))
+            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(18), dp(18)))
+            item.clockView = label(clockLabel(item), 8f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(Color.rgb(25, 112, 220), 12); setPadding(dp(4), dp(2), dp(4), dp(2)) }
+            compact.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(18)).apply { leftMargin = dp(3) })
             root.addView(compact)
         } else {
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -303,7 +303,7 @@ class FloatingScoreService : Service() {
     private fun crestView(url: String): ImageView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(2), dp(2), dp(2), dp(2))
-        background = rounded(Color.rgb(241, 245, 250), 7)
+        background = rounded(Color.rgb(22, 45, 70), 6)
         loadCrest(url, this)
     }
 
