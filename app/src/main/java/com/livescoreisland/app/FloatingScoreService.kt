@@ -334,25 +334,24 @@ class FloatingScoreService : Service() {
                     val scoreChanged = newScore != score
                     val categoryChanged = newCategory != oldCategory
                     val eventIdsNow = mutableSetOf<String>()
-                    val eventMessages = mutableListOf<Pair<String, Int>>()
-                    val plays = j.optJSONArray("plays")
+                    val eventMessages = mutableListOf<Triple<String, String, Int>>()
+                    val plays = j.optJSONArray("plays") ?: j.optJSONArray("keyEvents")
                     if (plays != null) {
                         for (i in 0 until plays.length()) {
                             val play = plays.optJSONObject(i) ?: continue
-                            val id = play.optString("id", play.optString("sequenceNumber", ""))
+                            val id = play.optString("id", play.optString("sequenceNumber", "play-$i"))
                             val detail = (play.optString("text") + " " +
                                 play.optJSONObject("type")?.optString("text", "")).lowercase()
                             if (id.isNotBlank()) eventIdsNow.add(id)
                             when {
-                                detail.contains("red card") -> eventMessages.add("RED CARD" to Color.rgb(210, 48, 58))
-                                detail.contains("yellow card") -> eventMessages.add("YELLOW CARD" to Color.rgb(205, 155, 25))
-                                detail.contains("goal") -> eventMessages.add("GOAL!" to Color.rgb(25, 160, 100))
+                                detail.contains("red card") -> eventMessages.add(Triple(id, "RED CARD", Color.rgb(210, 48, 58)))
+                                detail.contains("yellow card") -> eventMessages.add(Triple(id, "YELLOW CARD", Color.rgb(205, 155, 25)))
+                                detail.contains("goal") -> eventMessages.add(Triple(id, "GOAL!", Color.rgb(25, 160, 100)))
                             }
                         }
                     }
-                    val freshEvents = if (eventBaselineReady) eventMessages else emptyList()
                     val newIds = eventIdsNow - lastEventIds
-                    val newlyAddedEvent = freshEvents.lastOrNull()
+                    val newlyAddedEvent = if (eventBaselineReady) eventMessages.lastOrNull { newIds.contains(it.first) } else null
                     if (!eventBaselineReady) eventBaselineReady = true
                     lastEventIds = eventIdsNow
                     c.disconnect()
@@ -360,6 +359,7 @@ class FloatingScoreService : Service() {
                     android.os.Handler(mainLooper).post {
                         if (scoreChanged) {
                             score = newScore
+                            status = newStatus
                             refresh()
                             animateScoreChange()
                             val homeScored = newParts.isNotEmpty() && oldParts.isNotEmpty() && newParts[0] > oldParts[0]
@@ -381,8 +381,8 @@ class FloatingScoreService : Service() {
                         } else {
                             status = newStatus
                         }
-                        if (newIds.isNotEmpty() && newlyAddedEvent != null && !scoreChanged) {
-                            showMoment(newlyAddedEvent.first, newlyAddedEvent.second)
+                        if (newlyAddedEvent != null && !scoreChanged) {
+                            showMoment(newlyAddedEvent.second, newlyAddedEvent.third)
                         }
                     }
                 } catch (_: Exception) { }
