@@ -248,13 +248,17 @@ class FloatingScoreService : Service() {
     }
 
     private fun poll() {
+        if (pollThreadActive) return
+        pollThreadActive = true
         thread(name = "score-poller") {
             while (running) {
                 try {
                     val c = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/$league/summary?event=$event")
                         .openConnection() as HttpURLConnection
-                    c.connectTimeout = 9000
-                    c.readTimeout = 9000
+                    c.connectTimeout = 5000
+                    c.readTimeout = 5000
+                    c.setRequestProperty("Cache-Control", "no-cache")
+                    c.setRequestProperty("Pragma", "no-cache")
                     val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     val cp = j.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
                     val teams = cp?.optJSONArray("competitors")
@@ -270,7 +274,7 @@ class FloatingScoreService : Service() {
                     c.disconnect()
                     android.os.Handler(mainLooper).post { refresh() }
                 } catch (_: Exception) { }
-                try { Thread.sleep(20000) } catch (_: Exception) { }
+                try { Thread.sleep(10000) } catch (_: Exception) { }
             }
         }
     }
