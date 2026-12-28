@@ -332,7 +332,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     LaunchedEffect(Unit) {
         while (true) {
             refresh()
-            delay(10_000)
+            delay(15_000)
         }
     }
 
@@ -373,7 +373,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             }
             Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 10s", color = InkMuted, fontSize = 9.sp)
+                Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 15s", color = InkMuted, fontSize = 9.sp)
             }
             var showAnimationLab by remember { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
