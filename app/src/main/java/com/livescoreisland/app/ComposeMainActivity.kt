@@ -58,6 +58,10 @@ private data class LiveMatch(
     val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffTime: String
 )
 
+private data class MatchEvent(
+    val id: String, val minute: String, val description: String, val kind: String
+)
+
 private val competitions = listOf(
     "eng.1" to "ENGLISH PREMIER LEAGUE",
     "eng.2" to "ENGLISH CHAMPIONSHIP",
@@ -186,6 +190,45 @@ private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
     }
 }
 
+private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+    try {
+        val url = URL("https://site.api.espn.com/apis/site/v2/sports/soccer/${match.leagueCode}/summary?event=${match.id}")
+        connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 7000
+        connection.readTimeout = 9000
+        connection.setRequestProperty("User-Agent", "LousicLivescore/2.2 Android")
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val plays = root.optJSONArray("plays") ?: return@withContext emptyList()
+        buildList {
+            for (i in 0 until plays.length()) {
+                val play = plays.optJSONObject(i) ?: continue
+                val description = play.optString("text").ifBlank {
+                    play.optJSONObject("type")?.optString("text").orEmpty()
+                }
+                if (description.isBlank()) continue
+                val clock = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
+                val id = play.optString("id").ifBlank { (clock + "_" + description).hashCode().toString() }
+                val lower = description.lowercase()
+                val kind = when {
+                    lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") -> "RED CARD"
+                    lower.contains("yellow card") || lower.contains("booked") -> "YELLOW CARD"
+                    lower.contains("var") || lower.contains("video assistant referee") -> "VAR"
+                    lower.contains("penalty") -> "PENALTY"
+                    play.optBoolean("scoringPlay", false) -> "GOAL"
+                    else -> "EVENT"
+                }
+                add(MatchEvent(id, clock, description, kind))
+            }
+        }.takeLast(30).reversed()
+    } catch (_: Exception) {
+        emptyList()
+    } finally {
+        connection?.disconnect()
+    }
+}
+
 private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers.IO) {
     // Query competitions concurrently and use one overall deadline. A slow league
     // must not delay reading every other completed scoreboard response.
@@ -229,6 +272,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var pinned by remember { mutableStateOf(context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).getStringSet("pinned_matches", emptySet())?.toSet() ?: emptySet()) }
     var previousScores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var goalMatch by remember { mutableStateOf<String?>(null) }
+    var selectedEvents by remember { mutableStateOf<List<MatchEvent>>(emptyList()) }
+    var eventsLoading by remember { mutableStateOf(false) }
     val goalScale by animateFloatAsState(if (goalMatch != null) 1.07f else 1f, spring(), label = "scoreGoal")
 
     suspend fun refresh() {
@@ -411,6 +456,11 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             }
         }
         selected?.let { match ->
+            LaunchedEffect(match.id) {
+                eventsLoading = true
+                selectedEvents = fetchMatchEvents(match)
+                eventsLoading = false
+            }
             Dialog(onDismissRequest = { selected = null }) {
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(24.dp)) {
                     Column(Modifier.padding(20.dp)) {
@@ -432,7 +482,26 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(when (match.state) { "in" -> "LIVE MATCH"; "post" -> "FULL TIME"; else -> "FIXTURE" }, color = Electric, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        Text("Match information is refreshed automatically from the live scoreboard feed.", color = InkMuted, fontSize = 12.sp)
+                        Text("Live match information and event timeline.", color = InkMuted, fontSize = 12.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Text("MATCH EVENTS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        if (eventsLoading) {
+                            Text("Loading play-by-play…", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        } else if (selectedEvents.isEmpty()) {
+                            Text("No play-by-play events are available for this match yet.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        } else {
+                            Column(Modifier.heightIn(max = 190.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                selectedEvents.take(9).forEach { event ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                        Text(event.minute.ifBlank { "•" }, color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(38.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(event.kind, color = Electric, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                            Text(event.description, color = Color.White, fontSize = 11.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = {
                             selected = null
