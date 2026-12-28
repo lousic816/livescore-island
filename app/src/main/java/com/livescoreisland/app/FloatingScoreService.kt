@@ -47,7 +47,8 @@ class FloatingScoreService : Service() {
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
-        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 192
+        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 192,
+        var eventBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
 
     override fun onCreate() {
@@ -576,63 +577,112 @@ class FloatingScoreService : Service() {
 
     private fun poll(item: Overlay) {
         val version = ++item.pollVersion
-        thread(name="score-${item.id}") {
+        thread(name = "score-${item.id}") {
             while (overlays[item.id] === item && item.pollVersion == version) {
                 var newHome: String? = null
                 var newAway: String? = null
                 var newDetail: String? = null
                 var newState: String? = null
+                var detectedEvent: Pair<String, String>? = null
+                var detectedTeam: String? = null
                 var conn: HttpURLConnection? = null
                 try {
                     val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${item.league}/summary?event=${item.id}"
                     conn = URL(url).openConnection() as HttpURLConnection
-                    conn.connectTimeout=6000; conn.readTimeout=7000
-                    conn.setRequestProperty("Cache-Control","no-cache")
-                    conn.setRequestProperty("Pragma","no-cache")
-                    val json=JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    val comp=json.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
-                    val teams=comp?.optJSONArray("competitors")
+                    conn.connectTimeout = 6000
+                    conn.readTimeout = 7000
+                    conn.setRequestProperty("Cache-Control", "no-cache")
+                    conn.setRequestProperty("Pragma", "no-cache")
+                    conn.setRequestProperty("User-Agent", "LousicLivescore/2.2 Android")
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val comp = json.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
+                    val teams = comp?.optJSONArray("competitors")
                     if (teams != null) {
                         for (i in 0 until teams.length()) {
-                            val team=teams.optJSONObject(i) ?: continue
-                            if(team.optString("homeAway")=="home") newHome=team.optString("score",item.homeScore)
-                            else if(team.optString("homeAway")=="away") newAway=team.optString("score",item.awayScore)
+                            val team = teams.optJSONObject(i) ?: continue
+                            if (team.optString("homeAway") == "home") newHome = team.optString("score", item.homeScore)
+                            else if (team.optString("homeAway") == "away") newAway = team.optString("score", item.awayScore)
                         }
                     }
-                    val type=comp?.optJSONObject("status")?.optJSONObject("type")
-                    newDetail=type?.optString("shortDetail")?.takeIf { it.isNotBlank() }
-                    newState=type?.optString("state")?.takeIf { it.isNotBlank() }
+                    val statusType = comp?.optJSONObject("status")?.optJSONObject("type")
+                    newDetail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() }
+                    newState = statusType?.optString("state")?.takeIf { it.isNotBlank() }
+
+                    // Read real chronological play records. First response is only a
+                    // baseline, preventing old events from replaying when a popup opens.
+                    val plays = json.optJSONArray("plays")
+                    if (plays != null) {
+                        val fresh = mutableListOf<Triple<String, String, String?>>()
+                        for (i in 0 until plays.length()) {
+                            val play = plays.optJSONObject(i) ?: continue
+                            val description = play.optString("text").ifBlank {
+                                play.optJSONObject("type")?.optString("text").orEmpty()
+                            }
+                            if (description.isBlank()) continue
+                            val clock = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
+                            val id = play.optString("id").ifBlank { (clock + "_" + description).hashCode().toString() }
+                            if (id !in item.seenEventIds) {
+                                fresh.add(Triple(id, description, play.optJSONObject("team")?.optString("displayName")))
+                            }
+                        }
+                        if (!item.eventBaselineLoaded) {
+                            item.seenEventIds.addAll(fresh.map { it.first })
+                            item.eventBaselineLoaded = true
+                        } else if (fresh.isNotEmpty()) {
+                            val latest = fresh.last()
+                            val lower = latest.second.lowercase()
+                            val scoring = plays.optJSONObject(plays.length() - 1)?.optBoolean("scoringPlay", false) == true
+                            val kind = when {
+                                lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") -> "red"
+                                lower.contains("yellow card") || lower.contains("booked") -> "yellow"
+                                lower.contains("var") || lower.contains("video assistant referee") -> "var"
+                                lower.contains("penalty") && lower.contains("saved") -> "penalty_saved"
+                                lower.contains("penalty") && (lower.contains("missed") || lower.contains("wide")) -> "penalty_missed"
+                                lower.contains("penalty") && (lower.contains("scored") || lower.contains("converted")) -> "penalty_goal"
+                                scoring -> "goal"
+                                else -> null
+                            }
+                            if (kind != null) {
+                                detectedEvent = kind to latest.second
+                                detectedTeam = latest.third
+                            }
+                            item.seenEventIds.addAll(fresh.map { it.first })
+                            while (item.seenEventIds.size > 120) item.seenEventIds.remove(item.seenEventIds.first())
+                        }
+                    }
                 } catch (_: Exception) {
-                } finally { conn?.disconnect() }
-                if (newDetail != null || newHome != null || newAway != null) {
+                } finally {
+                    conn?.disconnect()
+                }
+
+                if (newDetail != null || newHome != null || newAway != null || detectedEvent != null) {
                     handler.post {
                         if (overlays[item.id] === item && item.pollVersion == version) {
-                            val oldScore=item.homeScore + "-" + item.awayScore
-                            item.homeScore=newHome ?: item.homeScore
-                            item.awayScore=newAway ?: item.awayScore
-                            item.detail=newDetail ?: item.detail
-                            item.state=newState ?: stateFrom(item.detail,item.state)
-                            val reportedMinute = parseMinute(item.detail)
-                            if (reportedMinute > item.clockBaseMinute) {
-                                item.clockBaseMinute = reportedMinute
+                            val oldScore = item.homeScore + "-" + item.awayScore
+                            item.homeScore = newHome ?: item.homeScore
+                            item.awayScore = newAway ?: item.awayScore
+                            item.detail = newDetail ?: item.detail
+                            item.state = newState ?: stateFrom(item.detail, item.state)
+                            val minute = parseMinute(item.detail)
+                            if (minute > item.clockBaseMinute) {
+                                item.clockBaseMinute = minute
                                 item.clockStartedAt = SystemClock.elapsedRealtime()
                             }
                             render(item)
-                            if(oldScore != item.homeScore + "-" + item.awayScore) {
-                                val oldHome = oldScore.substringBefore("-").toIntOrNull() ?: 0
-                                val oldAway = oldScore.substringAfter("-").toIntOrNull() ?: 0
-                                val newHome = item.homeScore.toIntOrNull() ?: oldHome
-                                val newAway = item.awayScore.toIntOrNull() ?: oldAway
-                                if (newHome + newAway > oldHome + oldAway) {
-                                    item.eventTeam = if (newHome > oldHome) "home" else "away"
-                                    playEventSequence(item, "goal", "SCORE UPDATE • " + item.detail)
-                                } else {
-                                    playEventSequence(item, "var_overturned", "SCORE CORRECTED • " + item.detail)
-                                }
-                                item.view?.animate()?.cancel()
-                                item.view?.animate()?.scaleX(1.09f)?.scaleY(1.09f)?.setDuration(150)?.withEndAction {
-                                    item.view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(190)?.start()
-                                }?.start()
+                            val oldHome = oldScore.substringBefore("-").toIntOrNull() ?: 0
+                            val oldAway = oldScore.substringAfter("-", "").toIntOrNull() ?: 0
+                            val homeNow = item.homeScore.toIntOrNull() ?: oldHome
+                            val awayNow = item.awayScore.toIntOrNull() ?: oldAway
+                            val scoreIncreased = homeNow + awayNow > oldHome + oldAway
+                            if (scoreIncreased) {
+                                item.eventTeam = if (homeNow > oldHome) "home" else "away"
+                                playEventSequence(item, "goal", detectedEvent?.second ?: ("SCORE UPDATE • " + item.detail))
+                            } else if (detectedEvent != null) {
+                                val team = detectedTeam.orEmpty()
+                                item.eventTeam = if (team.equals(item.away, true)) "away" else "home"
+                                playEventSequence(item, detectedEvent!!.first, detectedEvent!!.second)
+                            } else if (oldScore != item.homeScore + "-" + item.awayScore) {
+                                playEventSequence(item, "var_overturned", "SCORE CORRECTED • " + item.detail)
                             }
                         }
                     }
@@ -641,7 +691,6 @@ class FloatingScoreService : Service() {
             }
         }
     }
-
     override fun onDestroy() {
         handler.removeCallbacks(clockTicker)
         hideCloseTarget()
