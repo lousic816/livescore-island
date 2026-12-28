@@ -259,6 +259,43 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 30s", color = InkMuted, fontSize = 9.sp)
             }
+            var showAnimationLab by remember { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
+                Text("POP-UP ANIMATION LAB", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Black,
+                    modifier = Modifier.clickable { showAnimationLab = !showAnimationLab }.padding(vertical = 7.dp))
+                if (showAnimationLab) {
+                    Text("Fake match • no live data changes", color = InkMuted, fontSize = 10.sp)
+                    val demoEvents = listOf("goal" to "GOAL", "yellow" to "YELLOW", "red" to "RED",
+                        "penalty" to "PENALTY", "var" to "VAR", "kickoff" to "KICK-OFF",
+                        "halftime" to "HALF-TIME", "fulltime" to "FULL-TIME")
+                    demoEvents.chunked(4).forEach { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            group.forEach { (eventType, title) ->
+                                OutlinedButton(onClick = {
+                                    if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
+                                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                    } else {
+                                        val demo = Intent(context, FloatingScoreService::class.java).apply {
+                                            putExtra("event", "animation-lab-demo")
+                                            putExtra("league", "demo")
+                                            putExtra("home", "Blue City"); putExtra("away", "Red United")
+                                            putExtra("score", "2 - 1")
+                                            putExtra("status", "67′")
+                                            putExtra("fake", true)
+                                            putExtra("simulate_event", true)
+                                            putExtra("event_type", eventType)
+                                            putExtra("event_detail", "Demo Player • 67′")
+                                        }
+                                        if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, demo) else context.startService(demo)
+                                    }
+                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 2.dp)) {
+                                    Text(title, fontSize = 9.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 placeholder = { Text("Search teams or competitions", color = InkMuted) }, singleLine = true,
