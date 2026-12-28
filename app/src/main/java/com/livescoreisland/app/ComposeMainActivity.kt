@@ -193,7 +193,7 @@ private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers
     try {
         val completed = ExecutorCompletionService<List<LiveMatch>>(pool)
         competitions.forEach { (code, title) ->
-            completed.submit<List<LiveMatch>> { fetchScoreboard(code, title) }
+            completed.submit(java.util.concurrent.Callable { fetchScoreboard(code, title) })
         }
         val collected = mutableListOf<LiveMatch>()
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
