@@ -30,9 +30,11 @@ class ScoreAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val events = root.optJSONArray("events") ?: JSONArray()
             val old = JSONArray(prefs.getString("cached_matches", "[]") ?: "[]")
             val oldScores = HashMap<String, String>()
+            val oldItems = HashMap<String, JSONObject>()
             for (i in 0 until old.length()) {
                 val item = old.optJSONObject(i) ?: continue
                 oldScores[item.optString("id")] = item.optString("homeScore") + "-" + item.optString("awayScore")
+                oldItems[item.optString("id")] = item
             }
             val fresh = JSONArray()
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -59,7 +61,7 @@ class ScoreAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 val scoreKey = "$homeScore-$awayScore"
                 fresh.put(JSONObject().apply {
                     put("id", id); put("league", "all"); put("home", home); put("away", away)
-                    put("homeLogo", ""); put("awayLogo", ""); put("homeScore", homeScore)
+                    put("homeLogo", oldItems[id]?.optString("homeLogo").orEmpty()); put("awayLogo", oldItems[id]?.optString("awayLogo").orEmpty()); put("homeScore", homeScore)
                     put("awayScore", awayScore); put("detail", status?.optString("shortDetail").orEmpty())
                     put("state", status?.optString("state").orEmpty())
                 })
