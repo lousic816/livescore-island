@@ -136,30 +136,53 @@ class FloatingScoreService : Service() {
         root.alpha=0f; root.animate().alpha(1f).setDuration(220).start()
     }
 
+    private fun shortName(name: String): String {
+        val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        return when {
+            words.isEmpty() -> "FC"
+            words.size == 1 -> words[0].take(3).uppercase()
+            else -> words.take(2).map { it.take(1) }.joinToString("").uppercase()
+        }
+    }
+
     private fun render(item: Overlay) {
         val root = item.view ?: return
         root.removeAllViews()
-        val top = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
         val live = item.state == "in"
-        val statusText = when(item.state) {
-            "in" -> item.detail.ifBlank { "LIVE" }.uppercase()
-            "post" -> "FULL TIME"
-            else -> item.detail.ifBlank { "SCHEDULED" }.uppercase()
-        }
-        top.addView(label(statusText, 8f, if(live) Color.rgb(72,220,150) else Color.rgb(155,185,215), true),
-            LinearLayout.LayoutParams(0, dp(15), 1f))
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label(if (live) "● LIVE  " + item.detail else item.detail.ifBlank { "MATCH" }.uppercase(),
+            8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true),
+            LinearLayout.LayoutParams(0, dp(16), 1f))
+        top.addView(label(if (item.expanded) "⌄" else "⌃", 13f, Color.LTGRAY, true).apply { gravity = Gravity.CENTER })
         top.addView(label("×", 16f, white, true).apply {
-            gravity=Gravity.CENTER; setPadding(dp(5),0,dp(2),0); setOnClickListener { remove(item.id) }
+            gravity = Gravity.CENTER; setPadding(dp(6), 0, dp(2), 0); setOnClickListener { remove(item.id) }
         })
         root.addView(top)
-        val scoreRow=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER }
-        scoreRow.addView(label(item.homeScore, 13f, white, true))
-        scoreRow.addView(label(" : ", 11f, Color.LTGRAY, true))
-        scoreRow.addView(label(item.awayScore, 13f, white, true))
-        root.addView(scoreRow)
         if (item.expanded) {
+            val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            scoreRow.addView(label(shortName(item.home), 10f, Color.rgb(205, 222, 240), true),
+                LinearLayout.LayoutParams(0, dp(24), 1f))
+            scoreRow.addView(label(item.homeScore + " : " + item.awayScore, 16f, white, true).apply { gravity = Gravity.CENTER })
+            scoreRow.addView(label(shortName(item.away), 10f, Color.rgb(205, 222, 240), true).apply { gravity = Gravity.RIGHT },
+                LinearLayout.LayoutParams(0, dp(24), 1f))
+            root.addView(scoreRow)
             root.addView(teamRow(item.home, item.homeLogo))
             root.addView(teamRow(item.away, item.awayLogo))
+            root.addView(label("TAP TO COLLAPSE  •  DRAG TO MOVE", 7f, Color.rgb(120, 151, 181), true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
+            })
+        } else {
+            // Collapsed bubble remains informative instead of shrinking to an unexplained score.
+            val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            compact.addView(label(shortName(item.home), 10f, Color.rgb(192, 216, 240), true),
+                LinearLayout.LayoutParams(0, dp(27), 1f))
+            compact.addView(label(item.homeScore + "–" + item.awayScore, 15f, white, true).apply { gravity = Gravity.CENTER })
+            compact.addView(label(shortName(item.away), 10f, Color.rgb(192, 216, 240), true).apply { gravity = Gravity.RIGHT },
+                LinearLayout.LayoutParams(0, dp(27), 1f))
+            root.addView(compact)
+            root.addView(label("TAP TO EXPAND", 7f, Color.rgb(120, 151, 181), true).apply {
+                gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(2))
+            })
         }
     }
 
