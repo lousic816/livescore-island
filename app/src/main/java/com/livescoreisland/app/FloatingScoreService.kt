@@ -735,9 +735,18 @@ class FloatingScoreService : Service() {
                         val fresh = mutableListOf<DetectedPlay>()
                         for (i in 0 until plays.length()) {
                             val play = plays.optJSONObject(i) ?: continue
-                            val description = play.optString("text").ifBlank {
-                                play.optJSONObject("type")?.optString("text").orEmpty()
-                            }
+                            val typeObject = play.optJSONObject("type")
+                            // ESPN varies the wording between play text and the structured type fields.
+                            // Keep all available labels so card events are not missed when one field is blank.
+                            val description = listOf(
+                                play.optString("text"),
+                                play.optString("shortText"),
+                                typeObject?.optString("text").orEmpty(),
+                                typeObject?.optString("name").orEmpty(),
+                                typeObject?.optString("abbreviation").orEmpty(),
+                                typeObject?.optString("id").orEmpty()
+                            ).map { it.trim() }.filter { it.isNotBlank() && it != "null" }
+                                .distinct().joinToString(" • ")
                             val clock = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
                             val id = play.optString("id").ifBlank { (clock + "_" + description).hashCode().toString() }
                             if (id !in item.seenEventIds) {
@@ -754,12 +763,19 @@ class FloatingScoreService : Service() {
                             item.seenEventIds.addAll(fresh.map { it.id })
                             item.eventBaselineLoaded = true
                         } else if (fresh.isNotEmpty()) {
-                            val latest = fresh.last()
+                            fun cardKind(text: String): String? {
+                                val normalized = text.lowercase().replace(Regex("[_\\-]+"), " ")
+                                return when {
+                                    Regex("\\b(red card|redcard|sent off|second yellow|dismissed|expelled|rc)\\b").containsMatchIn(normalized) -> "red"
+                                    Regex("\\b(yellow card|yellowcard|booked|booking|caution|cautioned|yc)\\b").containsMatchIn(normalized) -> "yellow"
+                                    else -> null
+                                }
+                            }
+                            // A later routine play must not hide a card event in the same ESPN update.
+                            val latest = fresh.lastOrNull { cardKind(it.text) != null } ?: fresh.last()
                             val lower = latest.text.lowercase()
                             val scoring = latest.scoring
-                            val kind = when {
-                                Regex("\\b(red card|sent off|second yellow|dismissed|expelled)\\b").containsMatchIn(lower) -> "red"
-                                Regex("\\b(yellow card|booked|caution|cautioned)\\b").containsMatchIn(lower) -> "yellow"
+                            val kind = cardKind(latest.text) ?: when {
                                 lower.contains("var") || lower.contains("video assistant referee") -> "var"
                                 lower.contains("penalty") && lower.contains("saved") -> "penalty_saved"
                                 lower.contains("penalty") && (lower.contains("missed") || lower.contains("wide")) -> "penalty_missed"
