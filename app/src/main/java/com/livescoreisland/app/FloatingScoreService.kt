@@ -29,6 +29,8 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
+private data class DetectedPlay(val id: String, val text: String, val team: String?, val scoring: Boolean)
+
 class FloatingScoreService : Service() {
     private lateinit var wm: WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -612,7 +614,7 @@ class FloatingScoreService : Service() {
                     // baseline, preventing old events from replaying when a popup opens.
                     val plays = json.optJSONArray("plays")
                     if (plays != null) {
-                        val fresh = mutableListOf<Triple<String, String, String?>>()
+                        val fresh = mutableListOf<DetectedPlay>()
                         for (i in 0 until plays.length()) {
                             val play = plays.optJSONObject(i) ?: continue
                             val description = play.optString("text").ifBlank {
@@ -622,7 +624,7 @@ class FloatingScoreService : Service() {
                             val clock = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
                             val id = play.optString("id").ifBlank { (clock + "_" + description).hashCode().toString() }
                             if (id !in item.seenEventIds) {
-                                fresh.add(Triple(id, description, play.optJSONObject("team")?.optString("displayName")))
+                                fresh.add(DetectedPlay(id, description, play.optJSONObject("team")?.optString("displayName"), play.optBoolean("scoringPlay", false)))
                             }
                         }
                         if (!item.eventBaselineLoaded) {
@@ -631,14 +633,15 @@ class FloatingScoreService : Service() {
                         } else if (fresh.isNotEmpty()) {
                             val latest = fresh.last()
                             val lower = latest.second.lowercase()
-                            val scoring = plays.optJSONObject(plays.length() - 1)?.optBoolean("scoringPlay", false) == true
+                            val scoring = latest.scoring
                             val kind = when {
                                 lower.contains("red card") || lower.contains("sent off") || lower.contains("second yellow") -> "red"
-                                lower.contains("yellow card") || lower.contains("booked") -> "yellow"
+                                lower.contains("yellow card") || lower.contains("booked") || lower.contains("caution") -> "yellow"
                                 lower.contains("var") || lower.contains("video assistant referee") -> "var"
                                 lower.contains("penalty") && lower.contains("saved") -> "penalty_saved"
                                 lower.contains("penalty") && (lower.contains("missed") || lower.contains("wide")) -> "penalty_missed"
                                 lower.contains("penalty") && (lower.contains("scored") || lower.contains("converted")) -> "penalty_goal"
+                                lower.contains("penalty") -> "penalty"
                                 scoring -> "goal"
                                 else -> null
                             }
