@@ -89,8 +89,9 @@ class MainActivity : Activity() {
         // Football-first dashboard with a compact live rail and matchday controls.
         val masthead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        brand.addView(label("PITCHSIDE  /  LIVE FOOTBALL", 9f, Color.rgb(99, 174, 255), true))
-        brand.addView(label("Scores", 29f, white, true))
+        brand.addView(label("PITCHSIDE  •  FOOTBALL INTELLIGENCE", 9f, Color.rgb(99, 174, 255), true))
+        brand.addView(label("Matchday", 30f, white, true))
+        brand.addView(label("Live scores. Real match detail.", 11f, muted, false))
         masthead.addView(brand)
         refreshButton = label("↻", 22f, white, true).apply {
             gravity = Gravity.CENTER; background = rounded(Color.rgb(22, 55, 91), 13)
@@ -106,7 +107,8 @@ class MainActivity : Activity() {
 
         val liveRail = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.rgb(13, 39, 65), 13); setPadding(dp(13), dp(11), dp(13), dp(11))
+            background = rounded(Color.rgb(13, 43, 72), 15); setPadding(dp(14), dp(13), dp(14), dp(13))
+            elevation = dp(3).toFloat()
         }
         liveRail.addView(label("●", 12f, Color.rgb(57, 226, 153), true))
         val liveInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f); setPadding(dp(8), 0, 0, 0) }
@@ -122,6 +124,7 @@ class MainActivity : Activity() {
         dayHeading.addView(label("WORLDWIDE MATCHDAY", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
         dayHeading.addView(label("LIVE SCORES & RESULTS", 8f, Color.rgb(107, 132, 158), true))
         content.addView(dayHeading); content.addView(space(12))
+        content.addView(label("FOLLOW THE ACTION", 9f, Color.rgb(90, 160, 245), true)); content.addView(space(7))
 
         val searchBox = EditText(this).apply {
             hint = "Search teams or competitions"; setSingleLine(true); textSize = 13f
@@ -506,8 +509,8 @@ class MainActivity : Activity() {
     private fun matchCard(m: Match): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(13), dp(11))
-            background = rounded(Color.rgb(14, 27, 44), 15); isClickable = true; isFocusable = true
-            elevation = dp(2).toFloat()
+            background = rounded(Color.rgb(15, 30, 49), 17); isClickable = true; isFocusable = true
+            elevation = dp(3).toFloat()
         }
         val live = m.state == "in"
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -533,13 +536,15 @@ class MainActivity : Activity() {
         }
         teams.addView(team(m.home, m.homeLogo), LinearLayout.LayoutParams(0, -2, 1f))
         val score = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(5), 0, dp(5), 0) }
-        score.addView(label(m.homeScore + "  :  " + m.awayScore, 21f, white, true))
-        score.addView(label(if (live) "IN PLAY" else if (m.state == "post") "RESULT" else "KICK-OFF", 8f, if (live) Color.rgb(65, 225, 157) else muted, true))
+        score.addView(label(m.homeScore + "  :  " + m.awayScore, 23f, white, true).apply {
+            background = rounded(Color.rgb(24, 48, 75), 11); setPadding(dp(9), dp(5), dp(9), dp(5))
+        })
+        score.addView(label(if (live) "● LIVE" else if (m.state == "post") "FULL TIME" else "KICK-OFF", 8f, if (live) Color.rgb(65, 225, 157) else muted, true).apply { setPadding(0, dp(5), 0, 0) })
         teams.addView(score, LinearLayout.LayoutParams(dp(116), -2))
         teams.addView(team(m.away, m.awayLogo), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(teams); card.addView(space(10))
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        footer.addView(label("OPEN MATCH CENTRE  ↗", 9f, Color.rgb(111, 183, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
+        footer.addView(label("MATCH CENTRE  ·  STATS  ·  INSIGHTS  ↗", 9f, Color.rgb(111, 183, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(footer)
         card.setOnClickListener {
             card.animate().cancel()
@@ -588,6 +593,7 @@ class MainActivity : Activity() {
             var statsText = "Detailed statistics are not available for this fixture."
             var venueText = ""
             var lineupsText = "Lineup information is not available for this match yet."
+            var intelligence: Triple<Int, Int, String>? = null
             var failure = ""
             var connection: HttpURLConnection? = null
             try {
@@ -617,6 +623,7 @@ class MainActivity : Activity() {
                 }
                 if (lines.isNotEmpty()) eventsText = lines.takeLast(20).reversed().joinToString("\n")
                 val teams = root.optJSONObject("boxscore")?.optJSONArray("teams")
+                intelligence = calculatePerformanceRatings(teams)
                 val statLines = mutableListOf<String>()
                 if (teams != null) for (i in 0 until teams.length()) {
                     val team = teams.optJSONObject(i) ?: continue
@@ -666,6 +673,7 @@ class MainActivity : Activity() {
                 body.removeAllViews()
                 header()
                 if (failure.isNotBlank()) section("Match details", failure) else {
+                    if (intelligence != null) addIntelligenceCard(body, m, intelligence!!)
                     section("Venue", venueText.ifBlank { "Venue information not supplied." })
                     section("Events and commentary", eventsText)
                     section("Match statistics", statsText)
@@ -674,6 +682,87 @@ class MainActivity : Activity() {
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(blue)
             }
         }
+    }
+
+    // A transparent, statistics-based performance index. It is not a result prediction or a claimed machine-learning model.
+    private fun calculatePerformanceRatings(teams: org.json.JSONArray?): Triple<Int, Int, String>? {
+        if (teams == null || teams.length() < 2) return null
+        val values = mutableMapOf<String, MutableMap<String, Double>>()
+        for (i in 0 until teams.length()) {
+            val team = teams.optJSONObject(i) ?: continue
+            val side = team.optString("homeAway")
+            if (side != "home" && side != "away") continue
+            val stats = team.optJSONArray("statistics") ?: continue
+            val map = mutableMapOf<String, Double>()
+            for (j in 0 until stats.length()) {
+                val stat = stats.optJSONObject(j) ?: continue
+                val key = stat.optString("name").lowercase().replace(Regex("[^a-z]"), "")
+                val raw = stat.optString("displayValue", stat.optString("value", ""))
+                val number = Regex("-?\\d+(?:\\.\\d+)?").find(raw)?.value?.toDoubleOrNull()
+                if (number != null) map[key] = number
+            }
+            values[side] = map
+        }
+        val home = values["home"] ?: return null
+        val away = values["away"] ?: return null
+        val metrics = listOf(
+            listOf("possessionpct", "possession") to 0.25,
+            listOf("totalshots", "shots") to 0.30,
+            listOf("shotsontarget", "shotsontarget") to 0.30,
+            listOf("cornerkicks", "corners") to 0.10,
+            listOf("accuratepasses", "passescompleted") to 0.05
+        )
+        var homeAdvantage = 0.0
+        var totalWeight = 0.0
+        var used = 0
+        for ((aliases, weight) in metrics) {
+            val h = aliases.firstNotNullOfOrNull { home[it] }
+            val a = aliases.firstNotNullOfOrNull { away[it] }
+            if (h != null && a != null && h + a > 0.0) {
+                homeAdvantage += ((h - a) / (h + a)).coerceIn(-1.0, 1.0) * weight
+                totalWeight += weight
+                used++
+            }
+        }
+        if (used < 2 || totalWeight <= 0.0) return null
+        val advantage = (homeAdvantage / totalWeight).coerceIn(-1.0, 1.0)
+        val homeRating = (50.0 + advantage * 35.0).toInt().coerceIn(35, 85)
+        val awayRating = (50.0 - advantage * 35.0).toInt().coerceIn(35, 85)
+        val note = when {
+            advantage > 0.18 -> "The home side leads the available performance metrics."
+            advantage < -0.18 -> "The away side leads the available performance metrics."
+            else -> "The available performance metrics are closely balanced."
+        }
+        return Triple(homeRating, awayRating, note)
+    }
+
+    private fun addIntelligenceCard(container: LinearLayout, match: Match, ratings: Triple<Int, Int, String>) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(Color.rgb(13, 39, 65), 15)
+        }
+        card.addView(label("PITCHSIDE IQ  •  PERFORMANCE INDEX", 10f, Color.rgb(111, 185, 255), true))
+        card.addView(space(8))
+        fun ratingRow(name: String, score: Int) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(name, 12f, white, true), LinearLayout.LayoutParams(0, dp(22), 1f))
+            row.addView(label(score.toString() + " / 100", 13f, Color.rgb(133, 196, 255), true))
+            card.addView(row)
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100; progress = score; progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(47, 143, 245))
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(35, 59, 82))
+            }
+            card.addView(bar, LinearLayout.LayoutParams(-1, dp(6)))
+            card.addView(space(7))
+        }
+        ratingRow(match.home, ratings.first)
+        ratingRow(match.away, ratings.second)
+        card.addView(label(ratings.third, 11f, Color.rgb(215, 229, 244), false))
+        card.addView(space(5))
+        card.addView(label("Based only on available match statistics. Not a prediction. Scores may change as the match develops.", 9f, muted, false))
+        container.addView(card)
+        container.addView(space(8))
     }
 
     private fun teamLogo(url: String, teamName: String): ImageView {
