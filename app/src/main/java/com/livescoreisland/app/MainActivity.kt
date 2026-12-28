@@ -256,6 +256,7 @@ class MainActivity : Activity() {
             } else {
                 startForegroundService(Intent(this, FloatingScoreService::class.java).apply {
                     putExtra("event", m.id); putExtra("league", m.league); putExtra("home", m.home); putExtra("away", m.away)
+                    putExtra("homeLogo", m.homeLogo); putExtra("awayLogo", m.awayLogo)
                     putExtra("score", "${m.homeScore} - ${m.awayScore}"); putExtra("status", m.detail)
                 })
                 Toast.makeText(this, "Floating scoreboard started", Toast.LENGTH_SHORT).show()
