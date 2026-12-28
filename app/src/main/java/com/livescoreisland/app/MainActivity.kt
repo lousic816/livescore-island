@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private val allMatches = mutableListOf<Match>()
     private var selected: Match? = null
     private var activeFilter = "ALL"
+    private val favouriteMatches = mutableSetOf<String>()
 
     private val bg = Color.rgb(5, 15, 29)
     private val panel = Color.rgb(12, 29, 50)
