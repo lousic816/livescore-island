@@ -256,11 +256,12 @@ class MainActivity : Activity() {
     }
 
     private fun loadMatches() {
-        statusText.text = "Updating…"
-        refreshButton.isEnabled = false
-        // Keep existing scores visible while refreshing; fetch competitions concurrently.
+        if (refreshInProgress) return
+        refreshInProgress = true
+        // Quiet background refresh: keep the current screen and scores visible.
         thread(name = "score-loader") {
             val pool = java.util.concurrent.Executors.newFixedThreadPool(5)
+            val successfulLeagues = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
             val tasks = leagues.map { league ->
                 java.util.concurrent.Callable {
                     val fresh = mutableListOf<Match>()
@@ -272,6 +273,7 @@ class MainActivity : Activity() {
                         conn.readTimeout = 5000
                         conn.setRequestProperty("Cache-Control", "no-cache")
                         val root = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                        successfulLeagues.add(league)
                         val events = root.optJSONArray("events")
                         if (events != null) for (i in 0 until events.length()) {
                             val event = events.getJSONObject(i)
@@ -312,11 +314,11 @@ class MainActivity : Activity() {
                 pool.shutdownNow()
             }
             runOnUiThread {
-                if (fresh.isNotEmpty()) {
-                    allMatches.clear()
+                if (successfulLeagues.isNotEmpty()) {
+                    allMatches.removeAll { successfulLeagues.contains(it.league) }
                     allMatches.addAll(fresh)
                     renderMatches()
-                    statusText.text = "${fresh.count { it.state == "in" }} LIVE  •  ${fresh.size} matches"
+                    statusText.text = "${allMatches.count { it.state == "in" }} LIVE  •  ${allMatches.size} matches"
                 } else if (allMatches.isEmpty()) {
                     statusText.text = "Live scores unavailable. Check your connection and refresh."
                     matchList.removeAllViews()
@@ -329,7 +331,7 @@ class MainActivity : Activity() {
                 } else {
                     statusText.text = "Showing last loaded scores • refresh failed"
                 }
-                refreshButton.isEnabled = true
+                refreshInProgress = false
             }
         }
     }
