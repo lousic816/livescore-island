@@ -16,7 +16,7 @@ class MainActivity:Activity(){
  private val leagues=listOf("eng.1","esp.1","ita.1","ger.1","fra.1","uefa.champions")
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
   val root=LinearLayout(this).apply{orientation=1;setPadding(18,24,18,20);setBackgroundColor(0xFF071426.toInt())}
-  root.addView(TextView(this).apply{text="LOUSIC • LIVE SCORE ISLAND";textSize=22f;gravity=Gravity.CENTER;setTextColor(-1)})
+  root.addView(TextView(this).apply{text="LOUSIC LIVESCORE";textSize=22f;gravity=Gravity.CENTER;setTextColor(-1)})
   root.addView(Button(this).apply{text="Refresh matches";setOnClickListener{load()}})
   rows=LinearLayout(this).apply{orientation=1};root.addView(rows)
   root.addView(Button(this).apply{text="Start floating scoreboard";setOnClickListener{
