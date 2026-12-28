@@ -1,6 +1,14 @@
 package com.livescoreisland.app
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -434,13 +442,40 @@ class MainActivity : Activity() {
             .setNegativeButton("CANCEL", null).show()
     }
 
+    private fun enableScoreAlerts() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 816)
+            return
+        }
+        scheduleScoreAlerts()
+    }
+
+    private fun scheduleScoreAlerts() {
+        val request = PeriodicWorkRequestBuilder<ScoreAlertWorker>(15, java.util.concurrent.TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "followed-team-score-alerts", ExistingPeriodicWorkPolicy.KEEP, request
+        )
+        Toast.makeText(this, "Followed-team score alerts enabled. Android checks periodically.", Toast.LENGTH_LONG).show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 816) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) scheduleScoreAlerts()
+            else Toast.makeText(this, "Notifications are off. You can enable them in Android app settings.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun showSettings() {
-        val options = arrayOf("Refresh match data", "Stop floating scoreboard", "About Lousic Livescore")
+        val options = arrayOf("Refresh match data", "Enable followed-team score alerts", "Stop floating scoreboard", "About Lousic Livescore")
         android.app.AlertDialog.Builder(this).setTitle("Settings").setItems(options) { _, which ->
             when (which) {
                 0 -> loadMatches()
-                1 -> stopService(Intent(this, FloatingScoreService::class.java))
-                2 -> android.app.AlertDialog.Builder(this).setTitle("Lousic Livescore").setMessage("A football live-score companion by Lousic Entertainment.").setPositiveButton("OK", null).show()
+                1 -> enableScoreAlerts()
+                2 -> stopService(Intent(this, FloatingScoreService::class.java))
+                3 -> android.app.AlertDialog.Builder(this).setTitle("Lousic Livescore").setMessage("A football live-score companion by Lousic Entertainment. Follow teams to receive score-change alerts. Background checks depend on Android scheduling and the available ESPN feed.").setPositiveButton("OK", null).show()
             }
         }.show()
     }
