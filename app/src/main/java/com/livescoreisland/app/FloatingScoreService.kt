@@ -38,6 +38,7 @@ class FloatingScoreService : Service() {
     private var expanded = true
     private var lastAnimatedScore = ""
     private var pollThreadActive = false
+    private val crestCache = mutableMapOf<String, Bitmap>()
 
     private val blue = Color.rgb(25, 76, 128)
     private val navy = Color.rgb(8, 25, 47)
@@ -161,6 +162,33 @@ class FloatingScoreService : Service() {
                 } catch (_: Exception) { }
             }
         }
+    }
+
+    private fun miniCrest(url: String): ImageView {
+        val image = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(Color.rgb(22, 42, 65), 6)
+            setPadding(dp(1), dp(1), dp(1), dp(1))
+        }
+        if (url.isBlank()) return image
+        synchronized(crestCache) {
+            crestCache[url]?.let { image.setImageBitmap(it); return image }
+        }
+        thread(name = "overlay-crest") {
+            var connection: HttpURLConnection? = null
+            var bitmap: Bitmap? = null
+            try {
+                connection = URL(url).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000
+                connection.readTimeout = 5000
+                bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                if (bitmap != null) synchronized(crestCache) { crestCache[url] = bitmap!! }
+                if (bitmap != null) android.os.Handler(mainLooper).post { image.setImageBitmap(bitmap) }
+            } catch (_: Exception) {
+            } finally { connection?.disconnect() }
+        }
+        return image
     }
 
     private fun refresh() {
