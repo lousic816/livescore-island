@@ -57,6 +57,7 @@ class MainActivity : Activity() {
     private val crestRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val crestExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
     @Volatile private var refreshInProgress = false
+    private var animateNextMatchRender = true
 
     private val bg = Color.rgb(5, 15, 29)
     private val panel = Color.rgb(12, 29, 50)
@@ -483,21 +484,30 @@ class MainActivity : Activity() {
             return
         }
         var lastLeague = ""
-        filtered.take(60).forEach { match ->
+        val animateCards = animateNextMatchRender
+        filtered.take(60).forEachIndexed { index, match ->
             if (lastLeague != match.league) {
                 val heading = label(leagueNames[match.league] ?: match.league.uppercase(), 10f, Color.rgb(110, 177, 255), true)
                 heading.setPadding(dp(3), dp(15), 0, dp(8)); matchList.addView(heading)
                 lastLeague = match.league
             }
-            matchList.addView(matchCard(match))
+            val card = matchCard(match)
+            if (animateCards && index < 12) {
+                card.alpha = 0f
+                card.translationY = dp(9).toFloat()
+                card.animate().alpha(1f).translationY(0f).setStartDelay((index * 32L).coerceAtMost(260L)).setDuration(240L).start()
+            }
+            matchList.addView(card)
             val gap = View(this); matchList.addView(gap, LinearLayout.LayoutParams(1, dp(9)))
         }
+        animateNextMatchRender = false
     }
 
     private fun matchCard(m: Match): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(13), dp(11))
             background = rounded(Color.rgb(14, 27, 44), 15); isClickable = true; isFocusable = true
+            elevation = dp(2).toFloat()
         }
         val live = m.state == "in"
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -530,7 +540,14 @@ class MainActivity : Activity() {
         card.addView(teams); card.addView(space(10))
         val footer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         footer.addView(label("OPEN MATCH CENTRE  ↗", 9f, Color.rgb(111, 183, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(footer); card.setOnClickListener { showMatchCentre(m) }
+        card.addView(footer)
+        card.setOnClickListener {
+            card.animate().cancel()
+            card.animate().scaleX(0.985f).scaleY(0.985f).setDuration(75L).withEndAction {
+                card.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
+                showMatchCentre(m)
+            }.start()
+        }
         return card
     }
 
@@ -563,6 +580,9 @@ class MainActivity : Activity() {
         header()
         section("Match centre", "Loading match events and statistics…")
         dialog.show()
+        body.alpha = 0f
+        body.translationY = dp(12).toFloat()
+        body.animate().alpha(1f).translationY(0f).setDuration(220L).start()
         thread(name = "match-centre") {
             var eventsText = "No event timeline is available for this match yet."
             var statsText = "Detailed statistics are not available for this fixture."
