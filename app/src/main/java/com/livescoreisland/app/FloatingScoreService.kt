@@ -156,44 +156,75 @@ class FloatingScoreService : Service() {
     private fun refresh() {
         val root = panel ?: return
         root.removeAllViews()
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(text(league.uppercase().replace(".", " "), 10f, true), LinearLayout.LayoutParams(0, dp(22), 1f))
-        header.addView(text(if (status.contains("LIVE", true) || status.contains("HALF", true)) "● LIVE" else "⚽ MATCH", 10f, true))
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val leagueLabel = text(league.uppercase().replace(".", " "), 9f, true).apply {
+            setTextColor(0xFF8CC5FF.toInt())
+        }
+        header.addView(leagueLabel, LinearLayout.LayoutParams(0, dp(22), 1f))
+        val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
+            status.contains("1ST", true) || status.contains("2ND", true) ||
+            status.contains("'", true)
+        val stateLabel = text(if (live) "● LIVE" else status.uppercase().ifBlank { "SCHEDULED" }, 9f, true).apply {
+            setTextColor(if (live) 0xFF62E6A6.toInt() else 0xFFB8C7D9.toInt())
+        }
+        header.addView(stateLabel)
         root.addView(header)
 
-        fun teamRow(name: String, crest: String) {
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(5), 0, dp(5))
-            }
-            row.addView(logo(crest))
-            val nameView = text(name, if (expanded) 14f else 12f, true)
-            nameView.setPadding(dp(10), 0, 0, 0)
-            row.addView(nameView, LinearLayout.LayoutParams(0, dp(40), 1f))
-            root.addView(row)
+        val matchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(9), 0, dp(5))
         }
-        teamRow(home, homeLogo)
 
-        val scoreLine = text(score.ifBlank { "0 - 0" }, if (expanded) 22f else 16f, true).apply {
+        fun teamBlock(name: String, crest: String): LinearLayout {
+            val block = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+            }
+            val crestView = logo(crest).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
+                    gravity = Gravity.CENTER
+                    bottomMargin = dp(5)
+                }
+            }
+            block.addView(crestView)
+            val teamName = text(name, 10f, true).apply {
+                gravity = Gravity.CENTER
+                maxLines = 2
+                setTextColor(white)
+            }
+            block.addView(teamName, LinearLayout.LayoutParams(-1, dp(34)))
+            return block
+        }
+
+        matchRow.addView(teamBlock(home, homeLogo), LinearLayout.LayoutParams(0, -2, 1f))
+        val centre = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        centre.addView(text(score.ifBlank { "–  –" }, 22f, true).apply {
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+        })
+        centre.addView(text(status.ifBlank { "UPCOMING" }, 9f, true).apply {
             gravity = Gravity.CENTER
             setTextColor(0xFF8CC5FF.toInt())
-            setPadding(0, dp(2), 0, dp(2))
-        }
-        root.addView(scoreLine, LinearLayout.LayoutParams(-1, dp(if (expanded) 34 else 26)))
-        teamRow(away, awayLogo)
+            setPadding(0, dp(3), 0, 0)
+        })
+        matchRow.addView(centre, LinearLayout.LayoutParams(dp(92), -2))
+        matchRow.addView(teamBlock(away, awayLogo), LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(matchRow)
 
         if (expanded) {
-            val detail = text(status.ifBlank { "Waiting for match updates" }, 11f).apply {
-                gravity = Gravity.CENTER
-                setTextColor(0xFFB8C7D9.toInt())
-                setPadding(0, dp(5), 0, 0)
-            }
-            root.addView(detail)
             val hint = text("DRAG TO MOVE  •  TAP TO MINIMISE", 9f, true).apply {
                 gravity = Gravity.CENTER
                 setTextColor(0xFF8CC5FF.toInt())
-                setPadding(0, dp(8), 0, 0)
+                setPadding(0, dp(7), 0, 0)
             }
             root.addView(hint)
         } else {
