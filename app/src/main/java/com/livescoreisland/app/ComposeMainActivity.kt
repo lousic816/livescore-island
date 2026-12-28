@@ -43,6 +43,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
@@ -250,14 +251,13 @@ private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: S
     return result
 }
 
-private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers.IO) {
-    val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+private suspend fun loadLiveMatches(dateKey: String): List<LiveMatch> = withContext(Dispatchers.IO) {
     val executor = Executors.newFixedThreadPool(8)
     try {
         val requests = competitions.map { (code, name) ->
             executor.submit<List<LiveMatch>> {
                 try {
-                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$today&limit=100"
+                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$dateKey&limit=100"
                     parseEspnMatches(fetchEspnJson(url), code, name)
                 } catch (_: Exception) {
                     emptyList()
@@ -309,6 +309,11 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
     var filter by remember { mutableStateOf("ALL") }
+    var selectedDateKey by remember { mutableStateOf(SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())) }
+    var showCalendar by remember { mutableStateOf(false) }
+    var calendarMonth by remember { mutableStateOf(Calendar.getInstance()) }
+    var calendarMatchDates by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var calendarLoading by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
@@ -324,7 +329,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     suspend fun refresh() {
         if (refreshing) return
         refreshing = true
-        val result = loadLiveMatches()
+        val result = loadLiveMatches(selectedDateKey)
         if (result.isNotEmpty()) {
             // Only an increase in the combined score is a goal. Score corrections
             // must update immediately without playing a false goal animation.
@@ -361,6 +366,39 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             refresh()
             delay(15_000)
         }
+    }
+
+    LaunchedEffect(selectedDateKey) { refresh() }
+
+    suspend fun loadMonthMarkers(month: Calendar) {
+        calendarLoading = true
+        val start = (month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+        val end = (start.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH)) }
+        val range = SimpleDateFormat("yyyyMMdd", Locale.US).format(start.time) + "-" +
+            SimpleDateFormat("yyyyMMdd", Locale.US).format(end.time)
+        calendarMatchDates = withContext(Dispatchers.IO) {
+            val executor = Executors.newFixedThreadPool(8)
+            try {
+                competitions.map { (code, _) ->
+                    executor.submit<Set<String>> {
+                        try {
+                            val root = fetchEspnJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$range&limit=500")
+                            val events = root.optJSONArray("events") ?: return@submit emptySet<String>()
+                            buildSet {
+                                for (i in 0 until events.length()) {
+                                    val raw = events.optJSONObject(i)?.optString("date").orEmpty()
+                                    val parsed = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX", "yyyy-MM-dd'T'HH:mmX").firstNotNullOfOrNull { pattern ->
+                                        try { SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC"); isLenient = false }.parse(raw) } catch (_: Exception) { null }
+                                    }
+                                    if (parsed != null) add(SimpleDateFormat("yyyyMMdd", Locale.US).format(parsed))
+                                }
+                            }
+                        } catch (_: Exception) { emptySet<String>() }
+                    }
+                }.flatMap { try { it.get(18, TimeUnit.SECONDS) } catch (_: Exception) { emptySet() } }.toSet()
+            } finally { executor.shutdownNow() }
+        }
+        calendarLoading = false
     }
 
     val visible = matches.filter { match ->
@@ -418,6 +456,30 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 }
                 Text(if (refreshing) "SYNCING…" else "AUTO • 15 SEC", color = Color(0xFFB9D8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
             }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    (-3..3).forEach { offset ->
+                        val day = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+                        val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
+                        val label = when (offset) { 0 -> "Today"; 1 -> "Tomorrow"; -1 -> "Yesterday"; else -> SimpleDateFormat("EEE d", Locale.getDefault()).format(day.time) }
+                        Surface(modifier = Modifier.clickable { selectedDateKey = key },
+                            color = if (selectedDateKey == key) Electric.copy(alpha = .25f) else Panel,
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (selectedDateKey == key) Electric else Color.Transparent)) {
+                            Text(label, Modifier.padding(horizontal = 12.dp, vertical = 10.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Text("▦", Modifier.clickable {
+                    val parsed = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) } catch (_: Exception) { Date() }
+                    calendarMonth = Calendar.getInstance().apply { time = parsed ?: Date(); set(Calendar.DAY_OF_MONTH, 1) }
+                    showCalendar = true
+                    uiScope.launch { loadMonthMarkers(calendarMonth) }
+                }.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), color = Electric, fontSize = 23.sp)
+            }
+            Text(SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(
+                try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+            ), Modifier.padding(start = 18.dp, bottom = 6.dp), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 placeholder = { Text("Search teams or competitions", color = InkMuted) }, singleLine = true,
@@ -471,6 +533,51 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("LIVE MATCHES", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text("${matches.size} MATCHES  •  ${pinned.size} PINNED", color = InkMuted, fontSize = 10.sp)
+                }
+            }
+        }
+        if (showCalendar) {
+            Dialog(onDismissRequest = { showCalendar = false }) {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("FIXTURE CALENDAR", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            Text("×", Modifier.clickable { showCalendar = false }.padding(6.dp), color = InkMuted, fontSize = 22.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                            Text("‹", Modifier.clickable { calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, -1) }; uiScope.launch { loadMonthMarkers(calendarMonth) } }.padding(8.dp), color = Electric, fontSize = 25.sp)
+                            Text(SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendarMonth.time), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            Text("›", Modifier.clickable { calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, 1) }; uiScope.launch { loadMonthMarkers(calendarMonth) } }.padding(8.dp), color = Electric, fontSize = 25.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            listOf("M","T","W","T","F","S","S").forEach { Text(it, Modifier.weight(1f), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                        }
+                        val first = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
+                        val offset = (first.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                        val total = first.getActualMaximum(Calendar.DAY_OF_MONTH)
+                        val cells = ((offset + total + 6) / 7) * 7
+                        for (week in 0 until cells / 7) {
+                            Row(Modifier.fillMaxWidth()) {
+                                for (col in 0..6) {
+                                    val dayNumber = week * 7 + col - offset + 1
+                                    Box(Modifier.weight(1f).height(42.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                                        if (dayNumber in 1..total) {
+                                            val day = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, dayNumber) }
+                                            val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
+                                            val selectedDay = key == selectedDateKey
+                                            Column(Modifier.fillMaxSize().clickable { selectedDateKey = key; showCalendar = false }
+                                                .background(if (selectedDay) Electric.copy(alpha = .3f) else Color.Transparent, RoundedCornerShape(10.dp)),
+                                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                                Text(dayNumber.toString(), color = if (selectedDay) Color.White else InkMuted, fontSize = 12.sp, fontWeight = if (selectedDay) FontWeight.Bold else FontWeight.Normal)
+                                                if (key in calendarMatchDates) Box(Modifier.size(4.dp).background(Electric, CircleShape))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(if (calendarLoading) "Checking ESPN fixtures…" else "Blue dots mark dates with ESPN fixtures.", color = InkMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
             }
         }
