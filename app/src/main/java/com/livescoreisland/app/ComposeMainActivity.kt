@@ -43,6 +43,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.TimeUnit
 
 private val Navy = Color(0xFF071426)
@@ -161,13 +162,27 @@ private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
 }
 
 private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers.IO) {
-    val pool = Executors.newFixedThreadPool(8)
+    // Query competitions concurrently and use one overall deadline. A slow league
+    // must not delay reading every other completed scoreboard response.
+    val pool = Executors.newFixedThreadPool(competitions.size)
     try {
-        val tasks = competitions.map { (code, title) ->
-            pool.submit<List<LiveMatch>> { fetchScoreboard(code, title) }
+        val completed = ExecutorCompletionService<List<LiveMatch>>(pool)
+        competitions.forEach { (code, title) ->
+            completed.submit<List<LiveMatch>> { fetchScoreboard(code, title) }
         }
-        tasks.flatMap { task -> try { task.get(14, TimeUnit.SECONDS) } catch (_: Exception) { emptyList() } }
-            .distinctBy { it.id }
+        val collected = mutableListOf<LiveMatch>()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
+        repeat(competitions.size) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0L) return@repeat
+            val task = completed.poll(remaining, TimeUnit.NANOSECONDS) ?: return@repeat
+            try {
+                collected.addAll(task.get())
+            } catch (_: Exception) {
+                // Keep successful competitions even if one feed fails.
+            }
+        }
+        collected.distinctBy { it.id }
             .sortedWith(compareBy<LiveMatch>({ when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.detail }))
     } finally {
         pool.shutdownNow()
