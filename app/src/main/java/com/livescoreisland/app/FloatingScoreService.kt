@@ -289,7 +289,7 @@ class FloatingScoreService : Service() {
             root.addView(compact)
         } else {
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            top.addView(label(if (live) "● LIVE" else item.detail.ifBlank { "MATCH" }.uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true), LinearLayout.LayoutParams(0, dp(18), 1f))
+            top.addView(label(if (live) "● LIVE" else statusLabel(item).uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true), LinearLayout.LayoutParams(0, dp(18), 1f))
             item.clockView = label(clockLabel(item), 9f, Color.rgb(25, 112, 220), true).apply { gravity = Gravity.CENTER }
             top.addView(item.clockView, LinearLayout.LayoutParams(dp(42), dp(18)))
             root.addView(top)
@@ -312,7 +312,7 @@ class FloatingScoreService : Service() {
             root.addView(matchRow)
             val separator = View(this).apply { setBackgroundColor(0xFF24486D.toInt()) }
             root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)))
-            root.addView(label(if (live) "● LIVE  •  " + clockLabel(item) else item.detail.ifBlank { "MATCH SCHEDULED" }.uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true).apply {
+            root.addView(label(if (live) "● LIVE  •  " + clockLabel(item) else statusLabel(item).uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(3))
             })
             if (item.scorers.isNotEmpty()) {
@@ -347,8 +347,12 @@ class FloatingScoreService : Service() {
         return match.groupValues[1].toIntOrNull() ?: 0
     }
 
+    private fun statusLabel(item: Overlay): String =
+        if (item.state == "break") "HALF-TIME" else item.detail.ifBlank { "—" }
+
     private fun clockLabel(item: Overlay): String {
-        if (item.state != "in") return item.detail.ifBlank { "—" }
+        if (item.state == "break") return "HALF-TIME"
+        if (item.state != "in") return statusLabel(item)
         // Preserve ESPN stoppage-time notation (for example 45+2 or 90+5)
         // instead of reducing it to the base minute.
         val added = Regex("(\\d{1,3})\\s*\\+\\s*(\\d{1,2})").find(item.detail)
@@ -427,8 +431,9 @@ class FloatingScoreService : Service() {
         val d=detail.lowercase()
         return when {
             d.contains("full") || d == "ft" -> "post"
-            d.contains("half") || d == "ht" || d.contains("live") || d.contains("1st") || d.contains("2nd") || Regex("\\d+['′]").containsMatchIn(d) -> "in"
+            d.contains("half") || d == "ht" -> "break"
             d.contains("scheduled") || d.contains("not started") -> "pre"
+            d.contains("live") || d.contains("1st") || d.contains("2nd") || Regex("\\d+['′]").containsMatchIn(d) -> "in"
             else -> fallback
         }
     }
@@ -518,6 +523,7 @@ class FloatingScoreService : Service() {
             type.startsWith("penalty") -> 4200L
             type.startsWith("var") -> 4200L
             type == "kickoff" || type == "halftime" -> 2000L
+            type == "secondhalf" -> 2600L
             type == "fulltime" -> 4000L
             else -> 3000L
         }
@@ -541,6 +547,7 @@ class FloatingScoreService : Service() {
             "var_overturned" -> listOf("▤  VAR CHECK", "OVERTURNED", detail)
             "kickoff" -> listOf("⚑  KICK-OFF", "MATCH UNDERWAY")
             "halftime" -> listOf("Ⅱ  HALF-TIME", "BREAK")
+            "secondhalf" -> listOf("Ⅱ  SECOND HALF", "PLAY RESUMES", "MATCH UNDERWAY")
             "fulltime" -> listOf("FULL-TIME", "FINAL  $originalHome – $originalAway")
             else -> listOf(rawType.uppercase(), detail)
         }
@@ -769,19 +776,28 @@ class FloatingScoreService : Service() {
                             if (!item.statusBaselineLoaded) {
                                 item.statusBaselineLoaded = true
                             } else if (incomingDetail.isNotBlank() || newState != null) {
-                                val wasHalf = previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
+                                val wasHalf = previousState == "break" || previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
                                 val isHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
                                     newState?.lowercase() in setOf("halftime", "half_time", "break")
                                 val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
                                 val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" ||
                                     newState?.lowercase() in setOf("post", "final", "completed")
+                                val incomingMinute = parseMinute(newDetail.orEmpty())
+                                val isSecondHalf = wasHalf && !isHalf &&
+                                    (newState?.lowercase() in setOf("in", "live") ||
+                                     incomingDetail.contains("2nd") || incomingDetail.contains("second half") || incomingMinute > 45)
                                 if (isHalf && !wasHalf) detectedStatusEvent = "halftime"
+                                else if (isSecondHalf) detectedStatusEvent = "secondhalf"
                                 else if (isFull && !wasFull) detectedStatusEvent = "fulltime"
                             }
                             item.homeScore = newHome ?: item.homeScore
                             item.awayScore = newAway ?: item.awayScore
                             item.detail = newDetail ?: item.detail
-                            item.state = newState ?: stateFrom(item.detail, item.state)
+                            item.state = when (detectedStatusEvent) {
+                                "halftime" -> "break"
+                                "secondhalf" -> "in"
+                                else -> newState ?: stateFrom(item.detail, item.state)
+                            }
                             val minute = parseMinute(item.detail)
                             if (minute > item.clockBaseMinute) {
                                 item.clockBaseMinute = minute
@@ -801,7 +817,11 @@ class FloatingScoreService : Service() {
                                 item.eventTeam = if (team.equals(item.away, true)) "away" else "home"
                                 playEventSequence(item, detectedEvent!!.first, detectedEvent!!.second)
                             } else if (detectedStatusEvent != null) {
-                                val message = if (detectedStatusEvent == "halftime") "MATCH BREAK" else "MATCH COMPLETE"
+                                val message = when (detectedStatusEvent) {
+                                    "halftime" -> "MATCH BREAK"
+                                    "secondhalf" -> "PLAY RESUMES"
+                                    else -> "MATCH COMPLETE"
+                                }
                                 playEventSequence(item, detectedStatusEvent!!, message)
                             } else if (oldScore != item.homeScore + "-" + item.awayScore) {
                                 playEventSequence(item, "var_overturned", "SCORE CORRECTED • " + item.detail)
