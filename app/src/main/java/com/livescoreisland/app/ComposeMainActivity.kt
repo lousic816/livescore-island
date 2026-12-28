@@ -702,13 +702,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                         Text(stat.label, color = InkMuted, fontSize = 10.sp)
                                         Text(stat.away, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    Spacer(Modifier.height(4.dp))
-                                    Row(Modifier.fillMaxWidth().height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
-                                            Box(Modifier.fillMaxWidth().fillMaxHeight().background(Electric, RoundedCornerShape(4.dp)))
-                                        }
-                                        Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF25415F), RoundedCornerShape(4.dp)))
-                                    }
+
                                 }
                             }
                         }
