@@ -38,6 +38,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -50,7 +54,7 @@ private val InkMuted = Color(0xFF9BB0C8)
 private data class LiveMatch(
     val id: String, val leagueCode: String, val league: String,
     val home: String, val away: String, val homeScore: Int, val awayScore: Int,
-    val detail: String, val state: String, val homeLogo: String, val awayLogo: String
+    val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffTime: String
 )
 
 private val competitions = listOf(
@@ -91,6 +95,16 @@ class ComposeMainActivity : ComponentActivity() {
     }
 }
 
+private fun formatKickoffForDevice(utcDate: String): String {
+    if (utcDate.isBlank()) return ""
+    return try {
+        val input = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val instant: Date = input.parse(utcDate) ?: return ""
+        SimpleDateFormat("h:mm a z", Locale.getDefault()).format(instant)
+    } catch (_: Exception) { "" }
+}
 private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
     var connection: HttpURLConnection? = null
     return try {
@@ -120,6 +134,7 @@ private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
                 val detail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() }
                     ?: statusType?.optString("detail")?.takeIf { it.isNotBlank() }
                     ?: if (state == "post") "FT" else "Scheduled"
+                val kickoffTime = formatKickoffForDevice(event.optString("date"))
                 add(
                     LiveMatch(
                         event.optString("id"), code, title,
@@ -129,7 +144,8 @@ private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
                         a.optString("score", "0").toIntOrNull() ?: 0,
                         detail, state,
                         h.optJSONObject("team")?.optString("logo").orEmpty(),
-                        a.optJSONObject("team")?.optString("logo").orEmpty()
+                        a.optJSONObject("team")?.optString("logo").orEmpty(),
+                        kickoffTime
                     )
                 )
             }
@@ -365,6 +381,9 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
             }
             Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
                 Text(match.detail, color = if (match.state == "in") Mint else InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (match.state == "pre" && match.kickoffTime.isNotBlank()) {
+                    Text(match.kickoffTime, color = Color(0xFFB9CBE0), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Spacer(Modifier.height(7.dp))
                 Button(onClick = onPin, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                     Text(if (isPinned) "Pinned" else "Pin", fontSize = 10.sp)
