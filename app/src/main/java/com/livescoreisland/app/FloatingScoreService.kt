@@ -579,6 +579,9 @@ class FloatingScoreService : Service() {
                             }
                             render(item)
                             if(oldScore != item.homeScore + "-" + item.awayScore) {
+                                val homeIncreased = (item.homeScore.toIntOrNull() ?: 0) > (oldScore.substringBefore("-").toIntOrNull() ?: 0)
+                                item.eventTeam = if (homeIncreased) "home" else "away"
+                                playEventSequence(item, "goal", "SCORE UPDATE • " + item.detail)
                                 item.view?.animate()?.cancel()
                                 item.view?.animate()?.scaleX(1.09f)?.scaleY(1.09f)?.setDuration(150)?.withEndAction {
                                     item.view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(190)?.start()
