@@ -98,13 +98,24 @@ class ComposeMainActivity : ComponentActivity() {
 
 private fun formatKickoffForDevice(utcDate: String): String {
     if (utcDate.isBlank()) return ""
-    return try {
-        val input = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mmX"
+    )
+    for (pattern in patterns) {
+        try {
+            val input = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+                isLenient = false
+            }
+            val instant: Date = input.parse(utcDate) ?: continue
+            return SimpleDateFormat("h:mm a z", Locale.getDefault()).format(instant)
+        } catch (_: Exception) {
+            // Try the next valid ISO-8601 timestamp shape.
         }
-        val instant: Date = input.parse(utcDate) ?: return ""
-        SimpleDateFormat("h:mm a z", Locale.getDefault()).format(instant)
-    } catch (_: Exception) { "" }
+    }
+    return ""
 }
 private fun fetchScoreboard(code: String, title: String): List<LiveMatch> {
     var connection: HttpURLConnection? = null
