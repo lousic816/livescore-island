@@ -472,8 +472,8 @@ class FloatingScoreService : Service() {
             type == "red" -> 4000L
             type.startsWith("penalty") -> 4200L
             type.startsWith("var") -> 4200L
-            "kickoff", "halftime" -> 2000L
-            "fulltime" -> 4000L
+            type == "kickoff" || type == "halftime" -> 2000L
+            type == "fulltime" -> 4000L
             else -> 3000L
         }
         val accent = when {
