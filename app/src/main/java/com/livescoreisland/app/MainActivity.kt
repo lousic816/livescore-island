@@ -55,7 +55,7 @@ class MainActivity : Activity() {
     private val followedTeams = mutableSetOf<String>()
     private val crestCache = android.util.LruCache<String, Bitmap>(4 * 1024 * 1024)
     private val crestRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private val crestExecutor = java.util.concurrent.ThreadPoolExecutor(2, 2, 0L, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>(80), java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy())
+    private val crestExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
     @Volatile private var refreshInProgress = false
 
     private val bg = Color.rgb(5, 15, 29)
@@ -118,31 +118,9 @@ class MainActivity : Activity() {
         content.addView(liveRail); content.addView(space(14))
 
         val dayHeading = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        dayHeading.addView(label("MATCHDAY", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
-        dayHeading.addView(label("ALL TIMES LOCAL", 8f, Color.rgb(107, 132, 158), true))
-        content.addView(dayHeading); content.addView(space(8))
-        val dateStrip = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val dateRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("YESTERDAY", "TODAY", "TOMORROW", "ALL").forEach { value ->
-            val chip = TextView(this).apply {
-                text = value; textSize = 9f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                val active = value == "ALL"
-                setTextColor(if (active) white else Color.rgb(165, 184, 205))
-                background = rounded(if (active) Color.rgb(31, 105, 185) else Color.rgb(15, 27, 43), 9)
-                setOnClickListener {
-                    for (i in 0 until dateRow.childCount) {
-                        val v = dateRow.getChildAt(i) as TextView; val selectedDay = v.text == value
-                        v.background = rounded(if (selectedDay) Color.rgb(31, 105, 185) else Color.rgb(15, 27, 43), 9)
-                        v.setTextColor(if (selectedDay) white else Color.rgb(165, 184, 205))
-                    }
-                    if (value == "ALL") activeFilter = "ALL"
-                    renderMatches()
-                }
-            }
-            val lp = LinearLayout.LayoutParams(-2, -2); lp.rightMargin = dp(6); dateRow.addView(chip, lp)
-        }
-        dateStrip.addView(dateRow); content.addView(dateStrip); content.addView(space(14))
+        dayHeading.addView(label("WORLDWIDE MATCHDAY", 11f, muted, true), LinearLayout.LayoutParams(0, -2, 1f))
+        dayHeading.addView(label("LIVE SCORES & RESULTS", 8f, Color.rgb(107, 132, 158), true))
+        content.addView(dayHeading); content.addView(space(12))
 
         val searchBox = EditText(this).apply {
             hint = "Search teams or competitions"; setSingleLine(true); textSize = 13f
