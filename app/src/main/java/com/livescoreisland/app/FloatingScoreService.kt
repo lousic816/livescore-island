@@ -165,102 +165,111 @@ class FloatingScoreService : Service() {
     private fun refresh() {
         val root = panel ?: return
         root.removeAllViews()
+        root.setPadding(dp(14), dp(13), dp(14), dp(12))
+        root.background = rounded(0xF20A1D35.toInt(), 20)
+
+        val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
+            status.contains("1ST", true) || status.contains("2ND", true) ||
+            status.contains("'", true)
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val leagueLabel = text(league.uppercase().replace(".", " "), 9f, true).apply {
-            setTextColor(0xFF8CC5FF.toInt())
+        val leagueLabel = text(league.uppercase().replace(".", " "), 10f, true).apply {
+            setTextColor(0xFFB8D9FF.toInt())
+            maxLines = 1
         }
-        header.addView(leagueLabel, LinearLayout.LayoutParams(0, dp(22), 1f))
-        val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
-            status.contains("1ST", true) || status.contains("2ND", true) ||
-            status.contains("'", true)
-        val stateLabel = text(if (live) "● LIVE" else status.uppercase().ifBlank { "SCHEDULED" }, 9f, true).apply {
+        header.addView(leagueLabel, LinearLayout.LayoutParams(0, dp(24), 1f))
+        val stateLabel = text(if (live) "● LIVE" else status.uppercase().ifBlank { "SCHEDULED" }, 10f, true).apply {
             setTextColor(if (live) 0xFF62E6A6.toInt() else 0xFFB8C7D9.toInt())
         }
         header.addView(stateLabel)
         root.addView(header)
-        if (live) {
-            stateLabel.alpha = 0.72f
-            stateLabel.animate().alpha(1f).setDuration(520).start()
-        }
 
-        val matchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(9), 0, dp(5))
+        val accent = View(this).apply {
+            background = rounded(0xFF287FE8.toInt(), 4)
         }
+        root.addView(accent, LinearLayout.LayoutParams(-1, dp(2)).apply {
+            topMargin = dp(7)
+            bottomMargin = dp(10)
+        })
 
-        fun teamBlock(name: String, crest: String): LinearLayout {
-            val block = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
+        fun teamRow(name: String, crest: String, teamScore: String, delay: Long): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(5), dp(2), dp(5))
             }
             val crestView = logo(crest).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply {
-                    gravity = Gravity.CENTER
-                    bottomMargin = dp(5)
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                    rightMargin = dp(11)
                 }
+                alpha = 0f
+                scaleX = 0.9f
+                scaleY = 0.9f
             }
-            block.addView(crestView)
-            crestView.alpha = 0f
-            crestView.scaleX = 0.82f
-            crestView.scaleY = 0.82f
-            crestView.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setStartDelay(if (name == home) 70L else 150L)
-                .setDuration(360).setInterpolator(OvershootInterpolator(1.15f)).start()
-            val teamName = text(name, 10f, true).apply {
-                gravity = Gravity.CENTER
-                maxLines = 2
+            row.addView(crestView)
+            val teamName = text(name, 13f, true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(white)
             }
-            block.addView(teamName, LinearLayout.LayoutParams(-1, dp(34)))
-            return block
+            row.addView(teamName, LinearLayout.LayoutParams(0, dp(38), 1f))
+            val scoreText = text(teamScore.ifBlank { "–" }, 19f, true).apply {
+                gravity = Gravity.CENTER
+                setTextColor(white)
+                minWidth = dp(28)
+            }
+            row.addView(scoreText)
+            crestView.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                .setStartDelay(delay).setDuration(260)
+                .setInterpolator(DecelerateInterpolator()).start()
+            return row
         }
-
-        matchRow.addView(teamBlock(home, homeLogo), LinearLayout.LayoutParams(0, -2, 1f))
-        val centre = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(4), 0)
-        }
-        val scoreView = text(score.ifBlank { "–  –" }, 22f, true).apply {
-            gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
-        }
-        centre.addView(scoreView)
-        if (score.isNotBlank() && score != lastAnimatedScore) {
-            scoreView.scaleX = 0.82f
-            scoreView.scaleY = 0.82f
-            scoreView.animate().scaleX(1f).scaleY(1f).setDuration(260)
-                .setInterpolator(OvershootInterpolator(1.25f)).start()
-            lastAnimatedScore = score
-        }
-        centre.addView(text(status.ifBlank { "UPCOMING" }, 9f, true).apply {
-            gravity = Gravity.CENTER
-            setTextColor(0xFF8CC5FF.toInt())
-            setPadding(0, dp(3), 0, 0)
-        })
-        matchRow.addView(centre, LinearLayout.LayoutParams(dp(92), -2))
-        matchRow.addView(teamBlock(away, awayLogo), LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(matchRow)
 
         if (expanded) {
-            val hint = text("DRAG TO MOVE  •  TAP TO MINIMISE", 9f, true).apply {
-                gravity = Gravity.CENTER
-                setTextColor(0xFF8CC5FF.toInt())
-                setPadding(0, dp(7), 0, 0)
+            root.addView(teamRow(home, homeLogo, score.substringBefore("-").trim(), 40L))
+            val divider = View(this).apply { setBackgroundColor(0xFF29415B.toInt()) }
+            root.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply {
+                leftMargin = dp(46)
+            })
+            root.addView(teamRow(away, awayLogo, score.substringAfter("-", "").trim().ifBlank { "–" }, 100L))
+            val footer = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(8), dp(2), 0)
             }
-            root.addView(hint)
+            footer.addView(text(if (live) "MATCH IN PLAY" else status.uppercase().ifBlank { "MATCH CENTRE" }, 9f, true).apply {
+                setTextColor(if (live) 0xFF62E6A6.toInt() else 0xFF8CC5FF.toInt())
+            }, LinearLayout.LayoutParams(0, dp(18), 1f))
+            footer.addView(text("TAP TO MINIMISE", 8f, true).apply {
+                setTextColor(0xFF8CC5FF.toInt())
+            })
+            root.addView(footer)
         } else {
-            val hint = text("TAP TO EXPAND", 8f, true).apply {
-                gravity = Gravity.CENTER
-                setTextColor(0xFF8CC5FF.toInt())
-                setPadding(0, dp(4), 0, 0)
+            val compact = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(5), 0, 0)
             }
-            root.addView(hint)
+            compact.addView(text(home, 10f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },
+                LinearLayout.LayoutParams(0, dp(24), 1f))
+            compact.addView(text(score.ifBlank { "–  –" }, 16f, true).apply {
+                gravity = Gravity.CENTER
+                setTextColor(white)
+            })
+            compact.addView(text(away, 10f, true).apply {
+                gravity = Gravity.END
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, dp(24), 1f))
+            root.addView(compact)
+        }
+
+        if (live) {
+            stateLabel.alpha = 0.72f
+            stateLabel.animate().alpha(1f).setDuration(650).start()
         }
     }
 
