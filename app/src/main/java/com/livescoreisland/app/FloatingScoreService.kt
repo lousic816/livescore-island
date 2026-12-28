@@ -45,11 +45,11 @@ class FloatingScoreService : Service() {
         val id: String, val league: String, var home: String, var away: String,
         var homeLogo: String, var awayLogo: String, var homeScore: String,
         var awayScore: String, var detail: String, var state: String,
-        var expanded: Boolean = true, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
+        var expanded: Boolean = false, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
-        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 192,
+        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 164,
         var eventBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
 
@@ -123,10 +123,11 @@ class FloatingScoreService : Service() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
-    private fun popupBackground() = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR,
-        intArrayOf(0xF21B3654.toInt(), 0xF2091A2E.toInt())
-    ).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1), 0x663C95FF) }
+    private fun popupBackground() = GradientDrawable().apply {
+        setColor(Color.WHITE)
+        cornerRadius = dp(28).toFloat()
+        setStroke(dp(1), 0xFFE4EAF2.toInt())
+    }
     private fun label(value: String, size: Float, color: Int = white, bold: Boolean = false) =
         TextView(this).apply {
             text = value; setTextColor(color); textSize = size
@@ -137,23 +138,24 @@ class FloatingScoreService : Service() {
     private fun attach(item: Overlay) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(3), dp(5), dp(3))
+            setPadding(dp(7), dp(5), dp(7), dp(5))
             background = popupBackground()
             elevation = dp(9).toFloat()
         }
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val prefs = getSharedPreferences("popup_preferences", MODE_PRIVATE)
+        val fixedWidth = 164
         val p = WindowManager.LayoutParams(
-            dp(prefs.getInt("width", 192)), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            dp(fixedWidth), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs.getInt("x_${item.id}", (resources.displayMetrics.widthPixels - dp(prefs.getInt("width", 192)) - dp(12)).coerceAtLeast(dp(4)))
+            x = prefs.getInt("x_${item.id}", (resources.displayMetrics.widthPixels - dp(fixedWidth) - dp(12)).coerceAtLeast(dp(4)))
             y = prefs.getInt("y_${item.id}", dp(110 + overlays.size * 88))
         }
-        item.popupWidth = prefs.getInt("width", 192)
+        item.popupWidth = fixedWidth
         item.params = p
         root.setOnTouchListener(object : View.OnTouchListener {
             var downX = 0f; var downY = 0f; var sx = 0; var sy = 0; var dragging = false
@@ -232,17 +234,6 @@ class FloatingScoreService : Service() {
         closeTarget = null
     }
 
-    private fun resizePopup(item: Overlay, direction: Int) {
-        val p = item.params ?: return
-        val root = item.view ?: return
-        val next = (item.popupWidth + direction * 24).coerceIn(160, 240)
-        item.popupWidth = next
-        p.width = dp(next)
-        try { wm.updateViewLayout(root, p) } catch (_: Exception) {}
-        getSharedPreferences("popup_preferences", MODE_PRIVATE).edit().putInt("width", next).apply()
-        render(item)
-    }
-
     private fun shortName(name: String): String {
         val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         return when {
@@ -264,25 +255,21 @@ class FloatingScoreService : Service() {
             }
             root.addView(banner)
         }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(label(if (live) "● LIVE  " + item.detail else if (item.state == "pre" && item.kickoffTime.isNotBlank()) "KICK-OFF • " + item.kickoffTime else item.detail.ifBlank { "MATCH" }.uppercase(),
-            8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true),
-            LinearLayout.LayoutParams(0, dp(16), 1f))
-        top.addView(label("−", 15f, Color.rgb(160, 190, 220), true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0)
-            setOnClickListener { resizePopup(item, -1) }
-        })
-        top.addView(label("+", 14f, Color.rgb(160, 190, 220), true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0)
-            setOnClickListener { resizePopup(item, 1) }
-        })
-        top.addView(label(if (item.expanded) "⌄" else "⌃", 13f, Color.LTGRAY, true).apply { gravity = Gravity.CENTER })
-        top.addView(label("×", 16f, white, true).apply {
-            gravity = Gravity.CENTER; setPadding(dp(6), 0, dp(2), 0); setOnClickListener { remove(item.id) }
-        })
-        item.clockView = label(clockLabel(item), 8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true).apply { gravity = Gravity.CENTER }
-        top.addView(item.clockView, LinearLayout.LayoutParams(dp(42), dp(16)))
-        root.addView(top)
+        if (!item.expanded) {
+            val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(1), dp(2), dp(1)) }
+            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(22), dp(22)))
+            compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.rgb(20, 34, 52), true).apply { gravity = Gravity.CENTER; setPadding(dp(5), 0, dp(5), 0) }, LinearLayout.LayoutParams(0, dp(27), 1f))
+            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(22), dp(22)))
+            item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(Color.rgb(25, 112, 220), 14); setPadding(dp(6), dp(3), dp(6), dp(3)) }
+            compact.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(22)).apply { leftMargin = dp(5) })
+            root.addView(compact)
+        } else {
+            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(label(if (live) "● LIVE" else item.detail.ifBlank { "MATCH" }.uppercase(), 9f, if (live) Color.rgb(20, 160, 105) else Color.rgb(100, 115, 132), true), LinearLayout.LayoutParams(0, dp(18), 1f))
+            item.clockView = label(clockLabel(item), 9f, Color.rgb(25, 112, 220), true).apply { gravity = Gravity.CENTER }
+            top.addView(item.clockView, LinearLayout.LayoutParams(dp(42), dp(18)))
+            root.addView(top)
+        }
         if (item.expanded) {
             val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             scoreRow.addView(label(shortName(item.home), 10f, Color.rgb(205, 222, 240), true),
@@ -296,24 +283,14 @@ class FloatingScoreService : Service() {
             root.addView(label("TAP TO COLLAPSE  •  DRAG TO MOVE", 7f, Color.rgb(120, 151, 181), true).apply {
                 gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0)
             })
-        } else {
-            // Collapsed bubble remains informative instead of shrinking to an unexplained score.
-            val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
-            compact.addView(label(item.homeScore + "–" + item.awayScore, 15f, white, true).apply { gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(0, dp(27), 1f))
-            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
-            root.addView(compact)
-            root.addView(label("TAP TO EXPAND", 7f, Color.rgb(120, 151, 181), true).apply {
-                gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(2))
-            })
+
         }
     }
 
     private fun crestView(url: String): ImageView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(2), dp(2), dp(2), dp(2))
-        background = rounded(0xFF16304A.toInt(), 6)
+        background = rounded(Color.rgb(241, 245, 250), 7)
         loadCrest(url, this)
     }
 
@@ -340,7 +317,7 @@ class FloatingScoreService : Service() {
             gravity = Gravity.CENTER
             val crest = ImageView(this@FloatingScoreService).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                background = rounded(0xFF16304A.toInt(), 5)
+                background = rounded(Color.rgb(241, 245, 250), 6)
                 setPadding(dp(2), dp(2), dp(2), dp(2))
             }
             addView(crest, LinearLayout.LayoutParams(dp(15), dp(15)))
@@ -691,7 +668,7 @@ class FloatingScoreService : Service() {
                         }
                     }
                 }
-                try { Thread.sleep(5000) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(15000) } catch (_: InterruptedException) { break }
             }
         }
     }
