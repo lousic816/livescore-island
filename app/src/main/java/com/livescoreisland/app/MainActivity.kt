@@ -2,6 +2,7 @@ package com.livescoreisland.app
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -27,6 +28,8 @@ class MainActivity : Activity() {
     private var selected: Match? = null
     private var activeFilter = "ALL"
     private val favouriteMatches = mutableSetOf<String>()
+    private val crestCache = mutableMapOf<String, Bitmap>()
+    @Volatile private var refreshInProgress = false
 
     private val bg = Color.rgb(5, 15, 29)
     private val panel = Color.rgb(12, 29, 50)
