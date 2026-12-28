@@ -29,7 +29,7 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
-private data class DetectedPlay(val id: String, val text: String, val team: String?, val scoring: Boolean)
+private data class DetectedPlay(val id: String, val text: String, val team: String?, val scoring: Boolean, val scorer: String?, val minute: String)
 
 class FloatingScoreService : Service() {
     private lateinit var wm: WindowManager
@@ -332,6 +332,16 @@ class FloatingScoreService : Service() {
         loadCrest(url, this)
     }
 
+    private fun scorerFromDescription(description: String): String? {
+        val cleaned = description
+            .replace(Regex("(?i)^\\s*(goal!?|scored!?|own goal!?)[\\s:,-]*"), "")
+            .replace(Regex("(?i)\\s*(goal|\u26bd).*$"), "")
+            .trim()
+        if (cleaned.isBlank() || cleaned.length > 70 ||
+            cleaned.contains("scorer", true) || cleaned.equals("unknown", true)) return null
+        return cleaned.takeIf { it.any(Char::isLetter) }
+    }
+
     private fun parseMinute(detail: String): Int {
         val match = Regex("(\\d{1,3})(?:\\+\\d+)?").find(detail) ?: return 0
         return match.groupValues[1].toIntOrNull() ?: 0
@@ -529,7 +539,16 @@ class FloatingScoreService : Service() {
         if (type == "goal") {
             val scorer = detail.substringBefore("•").trim()
             val minute = detail.substringAfter("•", "").trim()
-            if (scorer.isNotBlank()) item.scorers.add(0, scorer + if (minute.isNotBlank()) " • " + minute else "")
+            val validScorer = scorer.isNotBlank() &&
+                !scorer.equals("goal scorer", true) &&
+                !scorer.equals("score update", true) &&
+                !scorer.equals("scorer unavailable", true) &&
+                !scorer.contains("goal!")
+            if (validScorer) {
+                val entry = scorer + if (minute.isNotBlank()) " • " + minute else ""
+                if (item.scorers.firstOrNull() != entry) item.scorers.add(0, entry)
+                while (item.scorers.size > 4) item.scorers.removeAt(item.scorers.lastIndex)
+            }
         }
         val step = (duration / stages.size).coerceAtLeast(650L)
         root.background = GradientDrawable(
@@ -645,8 +664,33 @@ class FloatingScoreService : Service() {
                         if (newDetail.isNullOrBlank()) newDetail = "FT"
                     }
 
-                    // Read real chronological play records. First response is only a
-                    // baseline, preventing old events from replaying when a popup opens.
+                    // Read ESPN play records and extract a real player name where available.
+                    // First response is only a baseline, preventing old events replaying on open.
+                    fun playerName(value: JSONObject?): String? {
+                        if (value == null) return null
+                        for (key in listOf("displayName", "fullName", "name", "shortName")) {
+                            val candidate = value.optString(key).trim()
+                            if (candidate.isNotBlank() && candidate != "null" &&
+                                !candidate.equals("Goal scorer", true) && !candidate.equals("Unknown", true)) return candidate
+                        }
+                        return null
+                    }
+                    fun extractScorer(play: JSONObject): String? {
+                        for (key in listOf("scoringPlayer", "scorer", "athlete", "player")) {
+                            val value = play.opt(key)
+                            if (value is JSONObject) playerName(value)?.let { return it }
+                            if (value is String && value.isNotBlank() && value.length < 70) return value.trim()
+                        }
+                        for (arrayKey in listOf("participants", "athletes", "players", "scoringPlayers")) {
+                            val people = play.optJSONArray(arrayKey) ?: continue
+                            for (index in 0 until people.length()) {
+                                val person = people.optJSONObject(index) ?: continue
+                                val nested = person.optJSONObject("athlete") ?: person.optJSONObject("player")
+                                (playerName(nested) ?: playerName(person))?.let { return it }
+                            }
+                        }
+                        return null
+                    }
                     val plays = json.optJSONArray("plays")
                     if (plays != null) {
                         val fresh = mutableListOf<DetectedPlay>()
@@ -655,11 +699,16 @@ class FloatingScoreService : Service() {
                             val description = play.optString("text").ifBlank {
                                 play.optJSONObject("type")?.optString("text").orEmpty()
                             }
-                            if (description.isBlank()) continue
                             val clock = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
                             val id = play.optString("id").ifBlank { (clock + "_" + description).hashCode().toString() }
                             if (id !in item.seenEventIds) {
-                                fresh.add(DetectedPlay(id, description, play.optJSONObject("team")?.optString("displayName"), play.optBoolean("scoringPlay", false)))
+                                fresh.add(DetectedPlay(
+                                    id, description,
+                                    play.optJSONObject("team")?.optString("displayName"),
+                                    play.optBoolean("scoringPlay", false),
+                                    extractScorer(play),
+                                    clock
+                                ))
                             }
                         }
                         if (!item.eventBaselineLoaded) {
@@ -681,7 +730,16 @@ class FloatingScoreService : Service() {
                                 else -> null
                             }
                             if (kind != null) {
-                                detectedEvent = kind to latest.text
+                                val eventDetail = if (kind == "goal") {
+                                    val scorer = latest.scorer ?: scorerFromDescription(latest.text)
+                                    val minute = latest.minute.ifBlank { parseMinute(item.detail).takeIf { it > 0 }?.let { "$it′" }.orEmpty() }
+                                    when {
+                                        !scorer.isNullOrBlank() && minute.isNotBlank() -> "$scorer • $minute"
+                                        !scorer.isNullOrBlank() -> scorer
+                                        else -> "SCORER UNAVAILABLE"
+                                    }
+                                } else latest.text
+                                detectedEvent = kind to eventDetail
                                 detectedTeam = latest.team
                             }
                             item.seenEventIds.addAll(fresh.map { it.id })
