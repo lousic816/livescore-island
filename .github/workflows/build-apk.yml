@@ -41,12 +41,8 @@ jobs:
         env:
           LOUSIC_KEYSTORE_PATH: ${{ runner.temp }}/lousic-signing/release.jks
           LOUSIC_KEYSTORE_PASSWORD: ${{ secrets.LOUSIC_KEYSTORE_PASSWORD }}
-          LOUSIC_KEY_ALIAS: ${{ secrets.LOUSIC_KEY_ALIAS }}
-          LOUSIC_KEY_PASSWORD: ${{ secrets.LOUSIC_KEY_PASSWORD }}
         run: |
           test -n "$LOUSIC_KEYSTORE_PASSWORD"
-          test -n "$LOUSIC_KEY_ALIAS"
-          test -n "$LOUSIC_KEY_PASSWORD"
           gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
       - name: Upload signed release APK
         uses: actions/upload-artifact@v7
