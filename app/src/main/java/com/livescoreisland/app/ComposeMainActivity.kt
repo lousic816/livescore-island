@@ -244,7 +244,12 @@ private fun parseSportradarMatches(root: JSONObject): List<LiveMatch> {
 }
 
 private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers.IO) {
-    parseSportradarMatches(callLousicScoresFunction("/?feed=live"))
+    // The daily summaries feed includes scheduled, in-progress and completed fixtures,
+    // unlike schedules/live/summaries.json which is live-only.
+    val todayUtc = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date())
+    parseSportradarMatches(callLousicScoresFunction("/?feed=daily&date=$todayUtc"))
 }
 
 private suspend fun fetchMatchEvents(match: LiveMatch): List<MatchEvent> = withContext(Dispatchers.IO) {
