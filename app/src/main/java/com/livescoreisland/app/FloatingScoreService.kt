@@ -793,9 +793,12 @@ class FloatingScoreService : Service() {
                             item.homeScore = newHome ?: item.homeScore
                             item.awayScore = newAway ?: item.awayScore
                             item.detail = newDetail ?: item.detail
-                            item.state = when (detectedStatusEvent) {
-                                "halftime" -> "break"
-                                "secondhalf" -> "in"
+                            item.state = when {
+                                detectedStatusEvent == "halftime" -> "break"
+                                detectedStatusEvent == "secondhalf" -> "in"
+                                newDetail?.lowercase()?.let {
+                                    it.contains("half-time") || it.contains("halftime") || it == "ht"
+                                } == true || newState?.lowercase() in setOf("halftime", "half_time", "break") -> "break"
                                 else -> newState ?: stateFrom(item.detail, item.state)
                             }
                             val minute = parseMinute(item.detail)
