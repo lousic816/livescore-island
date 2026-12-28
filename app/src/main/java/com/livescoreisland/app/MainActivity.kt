@@ -38,6 +38,7 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
+        favouriteMatches.addAll(getSharedPreferences("lousic_scores", MODE_PRIVATE).getStringSet("favourite_matches", emptySet()) ?: emptySet())
         buildHome()
         loadMatches()
     }
@@ -99,7 +100,7 @@ class MainActivity : Activity() {
 
         val filters = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("ALL", "LIVE", "UPCOMING", "FINISHED").forEach { f ->
+        listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "FAVOURITES").forEach { f ->
             val chip = TextView(this).apply {
                 text = if (f == "LIVE") "●  LIVE" else f
                 textSize = 10f
@@ -112,7 +113,7 @@ class MainActivity : Activity() {
                     activeFilter = f
                     for (i in 0 until filterRow.childCount) {
                         val child = filterRow.getChildAt(i) as TextView
-                        val key = if (child.text.toString().contains("LIVE")) "LIVE" else child.text.toString()
+                        val key = child.text.toString()
                         child.background = rounded(if (key == f) blue else panel, 22)
                         child.setTextColor(if (key == f) white else muted)
                     }
@@ -295,6 +296,7 @@ class MainActivity : Activity() {
                 "LIVE" -> it.state == "in"
                 "UPCOMING" -> it.state == "pre"
                 "FINISHED" -> it.state == "post"
+                "FAVOURITES" -> favouriteMatches.contains(it.id)
                 else -> true
             }
         }
