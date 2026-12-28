@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.view.*
 import android.widget.LinearLayout
 import android.widget.ImageView
@@ -37,12 +38,14 @@ class FloatingScoreService : Service() {
         var homeLogo: String, var awayLogo: String, var homeScore: String,
         var awayScore: String, var detail: String, var state: String,
         var expanded: Boolean = true, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
-        var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0
+        var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
+        var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null
     )
 
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        handler.post(clockTicker)
         if (Build.VERSION.SDK_INT >= 26) {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(NotificationChannel("scores", "Live scoreboard", NotificationManager.IMPORTANCE_LOW))
@@ -90,6 +93,8 @@ class FloatingScoreService : Service() {
             fake = intent?.getBooleanExtra("fake", false) == true,
             eventBanner = if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) intent.getStringExtra("status") else null
         )
+        item.clockBaseMinute = parseMinute(item.detail)
+        item.clockStartedAt = SystemClock.elapsedRealtime()
         overlays[id] = item
         attach(item)
         if (!item.fake) poll(item)
@@ -217,6 +222,8 @@ class FloatingScoreService : Service() {
         top.addView(label("×", 16f, white, true).apply {
             gravity = Gravity.CENTER; setPadding(dp(6), 0, dp(2), 0); setOnClickListener { remove(item.id) }
         })
+        item.clockView = label(clockLabel(item), 8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true).apply { gravity = Gravity.CENTER }
+        top.addView(item.clockView, LinearLayout.LayoutParams(dp(42), dp(16)))
         root.addView(top)
         if (item.expanded) {
             val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -234,11 +241,10 @@ class FloatingScoreService : Service() {
         } else {
             // Collapsed bubble remains informative instead of shrinking to an unexplained score.
             val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            compact.addView(label(shortName(item.home), 10f, Color.rgb(192, 216, 240), true),
+            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
+            compact.addView(label(item.homeScore + "–" + item.awayScore, 15f, white, true).apply { gravity = Gravity.CENTER },
                 LinearLayout.LayoutParams(0, dp(27), 1f))
-            compact.addView(label(item.homeScore + "–" + item.awayScore, 15f, white, true).apply { gravity = Gravity.CENTER })
-            compact.addView(label(shortName(item.away), 10f, Color.rgb(192, 216, 240), true).apply { gravity = Gravity.RIGHT },
-                LinearLayout.LayoutParams(0, dp(27), 1f))
+            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
             root.addView(compact)
             root.addView(label("TAP TO EXPAND", 7f, Color.rgb(120, 151, 181), true).apply {
                 gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(2))
@@ -246,6 +252,30 @@ class FloatingScoreService : Service() {
         }
     }
 
+    private fun crestView(url: String): ImageView = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        background = rounded(0xFF16304A.toInt(), 6)
+        loadCrest(url, this)
+    }
+
+    private fun parseMinute(detail: String): Int {
+        val match = Regex("(\\d{1,3})(?:\\+\\d+)?").find(detail) ?: return 0
+        return match.groupValues[1].toIntOrNull() ?: 0
+    }
+
+    private fun clockLabel(item: Overlay): String {
+        if (item.state != "in") return item.detail.ifBlank { "—" }
+        val elapsed = ((SystemClock.elapsedRealtime() - item.clockStartedAt).coerceAtLeast(0L) / 60_000L).toInt()
+        return "${item.clockBaseMinute + elapsed}′"
+    }
+
+    private val clockTicker = object : Runnable {
+        override fun run() {
+            overlays.values.forEach { item -> item.clockView?.text = clockLabel(item) }
+            handler.postDelayed(this, 1000L)
+        }
+    }
     private fun teamRow(name: String, logoUrl: String): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -353,6 +383,11 @@ class FloatingScoreService : Service() {
                             item.awayScore=newAway ?: item.awayScore
                             item.detail=newDetail ?: item.detail
                             item.state=newState ?: stateFrom(item.detail,item.state)
+                            val reportedMinute = parseMinute(item.detail)
+                            if (reportedMinute > item.clockBaseMinute) {
+                                item.clockBaseMinute = reportedMinute
+                                item.clockStartedAt = SystemClock.elapsedRealtime()
+                            }
                             render(item)
                             if(oldScore != item.homeScore + "-" + item.awayScore) {
                                 item.view?.animate()?.cancel()
@@ -369,6 +404,7 @@ class FloatingScoreService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(clockTicker)
         hideCloseTarget()
         overlays.values.toList().forEach { item ->
             item.pollVersion++
