@@ -379,6 +379,40 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 Spacer(Modifier.width(8.dp))
                 Text("↻", Modifier.clickable { uiScope.launch { refresh() } }.padding(8.dp), color = Color.White, fontSize = 22.sp)
             }
+            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF10243C)), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("PINNED SCORE PREVIEW", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("Test the floating match bubble", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("Demo match • North London FC vs Manchester Blue • 1–0 • 67′", color = InkMuted, fontSize = 11.sp)
+                    Button(onClick = {
+                        val demo = Intent(context, FloatingScoreService::class.java).apply {
+                            putExtra("event", "lousic-demo-match"); putExtra("league", "demo")
+                            putExtra("home", "North London FC"); putExtra("away", "Manchester Blue")
+                            putExtra("score", "1 - 0"); putExtra("status", "67′"); putExtra("fake", true)
+                            putExtra("event_team", "home")
+                        }
+                        if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, demo) else context.startService(demo)
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Electric)) { Text("Start floating score") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("GOAL", "RED CARD", "HALF-TIME", "FULL-TIME").forEachIndexed { index, title ->
+                            OutlinedButton(onClick = {
+                                val types = listOf("goal", "red", "halftime", "fulltime")
+                                val scores = listOf("2 - 0", "1 - 0", "1 - 0", "1 - 0")
+                                val statuses = listOf("68′", "72′", "HALF-TIME", "FULL-TIME")
+                                val details = listOf("Alex Morgan • 68′", "Daniel Stone • 72′", "Half-time", "Full-time")
+                                val demo = Intent(context, FloatingScoreService::class.java).apply {
+                                    putExtra("event", "lousic-demo-match"); putExtra("league", "demo")
+                                    putExtra("home", "North London FC"); putExtra("away", "Manchester Blue")
+                                    putExtra("score", scores[index]); putExtra("status", statuses[index]); putExtra("fake", true)
+                                    putExtra("event_team", "home"); putExtra("simulate_event", true)
+                                    putExtra("event_type", types[index]); putExtra("event_detail", details[index])
+                                }
+                                if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, demo) else context.startService(demo)
+                            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 8.dp)) { Text(title, fontSize = 8.sp, maxLines = 1) }
+                        }
+                    }
+                }
+            }
             if (!hasOverlay) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF18385B)), shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.padding(14.dp)) {
