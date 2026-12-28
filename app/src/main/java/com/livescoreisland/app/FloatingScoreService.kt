@@ -51,7 +51,7 @@ class FloatingScoreService : Service() {
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 164,
         val scorers: MutableList<String> = mutableListOf(),
-        var eventBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
+        var eventBaselineLoaded: Boolean = false, var statusBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
 
     override fun onCreate() {
@@ -252,7 +252,15 @@ class FloatingScoreService : Service() {
             val banner = label(event.uppercase(), 15f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), dp(5), dp(5), dp(5))
-                background = rounded(Color.rgb(176, 48, 42), 8)
+                background = rounded(
+                    when (item.eventType) {
+                        "halftime" -> Color.rgb(49, 105, 170)
+                        "fulltime" -> Color.rgb(31, 115, 91)
+                        "goal" -> if (item.eventTeam.equals("away", true)) Color.rgb(28, 137, 105) else Color.rgb(36, 105, 190)
+                        "red" -> Color.rgb(176, 48, 42)
+                        else -> Color.rgb(49, 105, 170)
+                    }, 8
+                )
             }
             root.addView(banner)
         }
@@ -574,6 +582,7 @@ class FloatingScoreService : Service() {
                 var newState: String? = null
                 var detectedEvent: Pair<String, String>? = null
                 var detectedTeam: String? = null
+                var detectedStatusEvent: String? = null
                 var conn: HttpURLConnection? = null
                 try {
                     val espnEventId = item.id.removePrefix("espn:")
@@ -650,6 +659,19 @@ class FloatingScoreService : Service() {
                     handler.post {
                         if (overlays[item.id] === item && item.pollVersion == version) {
                             val oldScore = item.homeScore + "-" + item.awayScore
+                            val previousDetail = item.detail.lowercase()
+                            val previousState = item.state
+                            val incomingDetail = newDetail?.lowercase().orEmpty()
+                            if (!item.statusBaselineLoaded) {
+                                item.statusBaselineLoaded = true
+                            } else if (incomingDetail.isNotBlank()) {
+                                val wasHalf = previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
+                                val isHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht"
+                                val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
+                                val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" || newState == "post"
+                                if (isHalf && !wasHalf) detectedStatusEvent = "halftime"
+                                else if (isFull && !wasFull) detectedStatusEvent = "fulltime"
+                            }
                             item.homeScore = newHome ?: item.homeScore
                             item.awayScore = newAway ?: item.awayScore
                             item.detail = newDetail ?: item.detail
@@ -672,6 +694,9 @@ class FloatingScoreService : Service() {
                                 val team = detectedTeam.orEmpty()
                                 item.eventTeam = if (team.equals(item.away, true)) "away" else "home"
                                 playEventSequence(item, detectedEvent!!.first, detectedEvent!!.second)
+                            } else if (detectedStatusEvent != null) {
+                                val message = if (detectedStatusEvent == "halftime") "MATCH BREAK" else "MATCH COMPLETE"
+                                playEventSequence(item, detectedStatusEvent!!, message)
                             } else if (oldScore != item.homeScore + "-" + item.awayScore) {
                                 playEventSequence(item, "var_overturned", "SCORE CORRECTED • " + item.detail)
                             }
