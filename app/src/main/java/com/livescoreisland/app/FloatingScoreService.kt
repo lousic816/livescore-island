@@ -313,7 +313,7 @@ class FloatingScoreService : Service() {
                     }
                 }, 2600)
             }.start()
-        val pulse = ObjectAnimator.ofFloat(root, View.ELEVATION, dp(8).toFloat(), dp(18).toFloat(), dp(8).toFloat())
+        val pulse = ObjectAnimator.ofFloat(root, "elevation", dp(8).toFloat(), dp(18).toFloat(), dp(8).toFloat())
         pulse.duration = 650
         pulse.start()
     }
