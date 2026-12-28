@@ -481,6 +481,28 @@ class MainActivity : Activity() {
         scores.addView(label(m.awayScore, 15f, white, true))
         teams.addView(scores)
         card.addView(teams)
+        val followTeam = label(
+            if (followedTeams.contains(m.home) || followedTeams.contains(m.away)) "★  FOLLOWED TEAM SETTINGS"
+            else "＋  FOLLOW A TEAM • PIN ITS NEXT FIXTURES",
+            9f, Color.rgb(115, 180, 255), true
+        ).apply {
+            setPadding(0, dp(8), 0, dp(3))
+            setOnClickListener {
+                val choices = arrayOf(
+                    (if (followedTeams.contains(m.home)) "✓  " else "＋  ") + m.home,
+                    (if (followedTeams.contains(m.away)) "✓  " else "＋  ") + m.away
+                )
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle("FOLLOW A TEAM")
+                    .setItems(choices) { _, which ->
+                        val team = if (which == 0) m.home else m.away
+                        if (!followedTeams.add(team)) followedTeams.remove(team)
+                        getSharedPreferences("lousic_scores", MODE_PRIVATE).edit()
+                            .putStringSet("followed_teams", followedTeams.toSet()).apply()
+                        renderMatches()
+                    }.show()
+            }
+        }
+        card.addView(followTeam)
         card.addView(space(7))
         val launch = actionButton(if (selected?.id == m.id) "SELECTED • FLOATING SCOREBOARD" else "OPEN FLOATING SCOREBOARD", false) {
             selected = m
