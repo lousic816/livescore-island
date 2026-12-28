@@ -655,7 +655,7 @@ class FloatingScoreService : Service() {
                     conn?.disconnect()
                 }
 
-                if (newDetail != null || newHome != null || newAway != null || detectedEvent != null) {
+                if (newDetail != null || newState != null || newHome != null || newAway != null || detectedEvent != null) {
                     handler.post {
                         if (overlays[item.id] === item && item.pollVersion == version) {
                             val oldScore = item.homeScore + "-" + item.awayScore
@@ -664,7 +664,7 @@ class FloatingScoreService : Service() {
                             val incomingDetail = newDetail?.lowercase().orEmpty()
                             if (!item.statusBaselineLoaded) {
                                 item.statusBaselineLoaded = true
-                            } else if (incomingDetail.isNotBlank()) {
+                            } else if (incomingDetail.isNotBlank() || newState != null) {
                                 val wasHalf = previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
                                 val isHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht"
                                 val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
