@@ -774,6 +774,7 @@ class MainActivity : Activity() {
         body.alpha = 0f
         body.translationY = dp(12).toFloat()
         body.animate().alpha(1f).translationY(0f).setDuration(220L).start()
+        val playerRows = mutableListOf<Triple<String, String, String>>()
         thread(name = "match-centre") {
             var eventsText = "No event timeline is available for this match yet."
             var statsText = "Detailed statistics are not available for this fixture."
@@ -845,8 +846,12 @@ class MainActivity : Activity() {
                             val statSummary = if (stats != null && stats.length() > 0) {
                                 "  " + (0 until minOf(stats.length(), 4)).joinToString(" · ") { stats.optString(it) }
                             } else ""
+                            val playerId = athlete?.optString("id").orEmpty()
+                            val roleAndStats = (if (starter) "STARTER" else "SUBSTITUTE") +
+                                (if (position.isNotBlank()) " • $position" else "") + statSummary
                             lineupLines.add((if (starter) "XI  " else "SUB  ") + playerName +
                                 (if (position.isNotBlank()) " ($position)" else "") + statSummary)
+                            if (playerId.isNotBlank()) playerRows.add(Triple(playerName, playerId, roleAndStats))
                         }
                     }
                     lineupLines.add("")
@@ -864,10 +869,60 @@ class MainActivity : Activity() {
                     section("Venue", venueText.ifBlank { "Venue information not supplied." })
                     section("Events and commentary", eventsText)
                     section("Match statistics", statsText)
-                    section("Lineups and player stats", lineupsText)
+                    body.addView(label("LINEUPS & PLAYER PROFILES", 10f, Color.rgb(90, 160, 245), true).apply { setPadding(0, dp(15), 0, dp(6)) })
+                    if (playerRows.isEmpty()) {
+                        body.addView(label(lineupsText, 12f, white, false).apply { setLineSpacing(dp(4).toFloat(), 1f) })
+                    } else {
+                        playerRows.distinctBy { it.second }.forEach { player ->
+                            val playerCard = label(player.first + "\\n" + player.third + "\\nTAP FOR PLAYER DETAILS", 11f, white, true)
+                            playerCard.setPadding(dp(11), dp(9), dp(11), dp(9))
+                            playerCard.background = rounded(panel, 9)
+                            playerCard.setOnClickListener { showPlayerProfile(m.league, player.second, player.first, player.third) }
+                            body.addView(playerCard); body.addView(space(5))
+                        }
+                    }
                 }
                 dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(blue)
             }
+        }
+    }
+
+
+    private fun showPlayerProfile(league: String, athleteId: String, playerName: String, matchInfo: String) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(16)) }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("PLAYER PROFILE")
+            .setView(ScrollView(this).apply { addView(body) }).setPositiveButton("CLOSE", null).create()
+        body.addView(label(playerName, 21f, white, true))
+        body.addView(label(matchInfo, 11f, Color.rgb(113, 184, 255), true))
+        body.addView(space(10))
+        val details = label("Loading player information…", 12f, muted, false)
+        body.addView(details)
+        dialog.show()
+        thread(name = "player-profile") {
+            var profile = "The provider has not supplied a detailed profile for this player."
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "https://site.api.espn.com/apis/site/v2/sports/soccer/$league/athletes/$athleteId"
+                connection = URL(endpoint).openConnection() as HttpURLConnection
+                connection.connectTimeout = 5000; connection.readTimeout = 6000
+                val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val athlete = root.optJSONObject("athlete") ?: root
+                val fields = mutableListOf<String>()
+                listOf("displayName" to "Name", "position" to "Position", "displayHeight" to "Height",
+                    "displayWeight" to "Weight", "age" to "Age", "jersey" to "Squad number",
+                    "birthPlace" to "Birthplace").forEach { (key, title) ->
+                    val value = when (key) {
+                        "position" -> athlete.optJSONObject(key)?.optString("displayName").orEmpty()
+                        "birthPlace" -> athlete.optJSONObject(key)?.let { it.optString("city") + ", " + it.optString("country") }.orEmpty()
+                        else -> athlete.optString(key).orEmpty()
+                    }
+                    if (value.isNotBlank() && value != "null") fields.add("$title: $value")
+                }
+                if (fields.isNotEmpty()) profile = fields.joinToString("\\n")
+            } catch (_: Exception) {
+                profile = "Detailed profile is unavailable from the free data feed right now. Matchday information above is still available."
+            } finally { connection?.disconnect() }
+            runOnUiThread { details.text = profile }
         }
     }
 
