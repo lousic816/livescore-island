@@ -72,8 +72,8 @@ class FloatingScoreService : Service() {
                 val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
                 existing.homeScore = updatedScore.getOrNull(0) ?: existing.homeScore
                 existing.awayScore = updatedScore.getOrNull(1) ?: existing.awayScore
-                playEventSequence(existing, intent.getStringExtra("event_type") ?: "goal",
-                    intent.getStringExtra("event_detail") ?: "Demo Player • 67′")
+                playEventSequence(existing, intent?.getStringExtra("event_type") ?: "goal",
+                    intent?.getStringExtra("event_detail") ?: "Demo Player • 67′")
             }
             render(existing)
             if (!existing.fake) poll(existing)
@@ -99,8 +99,8 @@ class FloatingScoreService : Service() {
         overlays[id] = item
         attach(item)
         if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
-            playEventSequence(item, intent.getStringExtra("event_type") ?: "goal",
-                intent.getStringExtra("event_detail") ?: "Demo Player • 67′")
+            playEventSequence(item, intent?.getStringExtra("event_type") ?: "goal",
+                intent?.getStringExtra("event_detail") ?: "Demo Player • 67′")
         }
         if (!item.fake) poll(item)
         return START_NOT_STICKY
