@@ -47,7 +47,7 @@ class FloatingScoreService : Service() {
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
-        var kickoffTime: String = "", var eventTeam: String = "home"
+        var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 192
     )
 
     override fun onCreate() {
@@ -103,7 +103,8 @@ class FloatingScoreService : Service() {
             fake = intent?.getBooleanExtra("fake", false) == true,
             eventBanner = null,
             kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty(),
-            eventTeam = intent?.getStringExtra("event_team") ?: "home"
+            eventTeam = intent?.getStringExtra("event_team") ?: "home",
+            popupWidth = getSharedPreferences("popup_preferences", MODE_PRIVATE).getInt("width", 192)
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -135,15 +136,17 @@ class FloatingScoreService : Service() {
         }
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
+        val prefs = getSharedPreferences("popup_preferences", MODE_PRIVATE)
         val p = WindowManager.LayoutParams(
-            dp(144), WindowManager.LayoutParams.WRAP_CONTENT, type,
+            dp(prefs.getInt("width", 192)), WindowManager.LayoutParams.WRAP_CONTENT, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (resources.displayMetrics.widthPixels - dp(150)).coerceAtLeast(dp(4))
-            y = dp(110 + overlays.size * 88)
+            x = prefs.getInt("x_${item.id}", (resources.displayMetrics.widthPixels - dp(prefs.getInt("width", 192)) - dp(12)).coerceAtLeast(dp(4)))
+            y = prefs.getInt("y_${item.id}", dp(110 + overlays.size * 88))
         }
+        item.popupWidth = prefs.getInt("width", 192)
         item.params = p
         root.setOnTouchListener(object : View.OnTouchListener {
             var downX = 0f; var downY = 0f; var sx = 0; var sy = 0; var dragging = false
@@ -171,6 +174,19 @@ class FloatingScoreService : Service() {
                             }.start()
                         } else {
                             hideCloseTarget()
+                            val targetX = if (p.x + root.width / 2 < resources.displayMetrics.widthPixels / 2) dp(5)
+                                else (resources.displayMetrics.widthPixels - root.width - dp(5)).coerceAtLeast(dp(5))
+                            val startX = p.x
+                            ValueAnimator.ofInt(startX, targetX).apply {
+                                duration = 210L
+                                addUpdateListener { value ->
+                                    p.x = value.animatedValue as Int
+                                    try { wm.updateViewLayout(root, p) } catch (_: Exception) {}
+                                }
+                                start()
+                            }
+                            getSharedPreferences("popup_preferences", MODE_PRIVATE).edit()
+                                .putInt("x_${item.id}", targetX).putInt("y_${item.id}", p.y).apply()
                         }
                         return true
                     }
@@ -209,6 +225,17 @@ class FloatingScoreService : Service() {
         closeTarget = null
     }
 
+    private fun resizePopup(item: Overlay, direction: Int) {
+        val p = item.params ?: return
+        val root = item.view ?: return
+        val next = (item.popupWidth + direction * 24).coerceIn(160, 240)
+        item.popupWidth = next
+        p.width = dp(next)
+        try { wm.updateViewLayout(root, p) } catch (_: Exception) {}
+        getSharedPreferences("popup_preferences", MODE_PRIVATE).edit().putInt("width", next).apply()
+        render(item)
+    }
+
     private fun shortName(name: String): String {
         val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         return when {
@@ -234,6 +261,14 @@ class FloatingScoreService : Service() {
         top.addView(label(if (live) "● LIVE  " + item.detail else if (item.state == "pre" && item.kickoffTime.isNotBlank()) "KICK-OFF • " + item.kickoffTime else item.detail.ifBlank { "MATCH" }.uppercase(),
             8f, if (live) Color.rgb(72, 220, 150) else Color.rgb(155, 185, 215), true),
             LinearLayout.LayoutParams(0, dp(16), 1f))
+        top.addView(label("−", 15f, Color.rgb(160, 190, 220), true).apply {
+            gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { resizePopup(item, -1) }
+        })
+        top.addView(label("+", 14f, Color.rgb(160, 190, 220), true).apply {
+            gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { resizePopup(item, 1) }
+        })
         top.addView(label(if (item.expanded) "⌄" else "⌃", 13f, Color.LTGRAY, true).apply { gravity = Gravity.CENTER })
         top.addView(label("×", 16f, white, true).apply {
             gravity = Gravity.CENTER; setPadding(dp(6), 0, dp(2), 0); setOnClickListener { remove(item.id) }
@@ -364,10 +399,24 @@ class FloatingScoreService : Service() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val y = height * .5f
+            val y = height * .5f - (kotlin.math.sin(progress * Math.PI).toFloat() * dp(3))
             val start = dp(12).toFloat()
             val end = width - dp(18).toFloat()
             val x = start + (end - start) * progress
+            val goalX = width - dp(10).toFloat()
+            val goalTop = y - dp(11).toFloat()
+            val goalBottom = y + dp(11).toFloat()
+            val netPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE; alpha = 105; style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat()
+            }
+            canvas.drawLine(goalX, goalTop, goalX, goalBottom, netPaint)
+            canvas.drawLine(goalX - dp(8), goalTop, goalX, goalTop, netPaint)
+            canvas.drawLine(goalX - dp(8), goalBottom, goalX, goalBottom, netPaint)
+            for (n in 1..3) {
+                val nx = goalX - dp(n * 2).toFloat()
+                canvas.drawLine(nx, goalTop, nx, goalBottom, netPaint.apply { alpha = (75 + progress * 65).toInt() })
+            }
+            canvas.drawLine(goalX - dp(8), y, goalX, y + (progress * dp(3)), netPaint)
             trail.shader = LinearGradient(start, y, x.coerceAtLeast(start + 1f), y,
                 intArrayOf(Color.TRANSPARENT, tint, Color.WHITE), null, Shader.TileMode.CLAMP)
             canvas.drawLine(start, y, x, y, glow.apply { strokeWidth = dp(9).toFloat() })
