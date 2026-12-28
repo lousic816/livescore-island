@@ -215,13 +215,20 @@ private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: S
         val awayTeam = a.optJSONObject("team") ?: JSONObject()
         val statusType = competition.optJSONObject("status")?.optJSONObject("type")
             ?: event.optJSONObject("status")?.optJSONObject("type") ?: JSONObject()
-        val state = when (statusType.optString("state")) {
-            "in" -> "in"
-            "post" -> "post"
+        val rawState = statusType.optString("state").lowercase()
+        val rawDetail = statusType.optString("shortDetail").ifBlank { statusType.optString("detail") }.lowercase()
+        val isHalfTime = rawDetail.contains("half-time") || rawDetail.contains("halftime") || rawDetail == "ht" ||
+            statusType.optString("name").lowercase() in setOf("status_halftime", "halftime", "half_time") ||
+            rawState in setOf("halftime", "half_time", "break")
+        val state = when {
+            isHalfTime -> "break"
+            rawState == "in" -> "in"
+            rawState == "post" -> "post"
             else -> "pre"
         }
         val detail = when (state) {
             "in" -> statusType.optString("shortDetail").ifBlank { statusType.optString("detail").ifBlank { "LIVE" } }
+            "break" -> "HALF-TIME"
             "post" -> statusType.optString("shortDetail").ifBlank { "FT" }
             else -> statusType.optString("shortDetail").ifBlank { "Scheduled" }
         }
@@ -260,7 +267,7 @@ private suspend fun loadLiveMatches(): List<LiveMatch> = withContext(Dispatchers
         requests.flatMap { future ->
             try { future.get(12, TimeUnit.SECONDS) } catch (_: Exception) { emptyList() }
         }.distinctBy { it.id }
-            .sortedWith(compareBy<LiveMatch>({ when (it.state) { "in" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.kickoffTime }))
+            .sortedWith(compareBy<LiveMatch>({ when (it.state) { "in" -> 0; "break" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.kickoffTime }))
     } finally {
         executor.shutdownNow()
     }
@@ -358,14 +365,14 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
 
     val visible = matches.filter { match ->
         (filter == "ALL" || when (filter) {
-            "LIVE" -> match.state == "in"
+            "LIVE" -> match.state == "in" || match.state == "break"
             "UPCOMING" -> match.state == "pre"
             "FINISHED" -> match.state == "post"
             "PINNED" -> match.id in pinned
             else -> true
         }) && (query.isBlank() || match.home.contains(query, true) || match.away.contains(query, true) || match.league.contains(query, true))
     }
-    val liveCount = matches.count { it.state == "in" }
+    val liveCount = matches.count { it.state == "in" || it.state == "break" }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Electric, background = Navy, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
         Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState())) {
@@ -502,7 +509,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                             TeamBadge(match.away, Electric, logoUrl = match.awayLogo)
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text(when (match.state) { "in" -> "LIVE MATCH"; "post" -> "FULL TIME"; else -> "FIXTURE" }, color = Electric, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Text(when (match.state) { "in" -> "LIVE MATCH"; "break" -> "HALF-TIME"; "post" -> "FULL TIME"; else -> "FIXTURE" }, color = Electric, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                         Text("Live match information and event timeline.", color = InkMuted, fontSize = 12.sp)
                         Spacer(Modifier.height(10.dp))
                         Text("MATCH EVENTS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -583,7 +590,7 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
             }
             Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
                 Surface(color = if (match.state == "in") Color(0xFF12345A) else Color(0xFF172A40), shape = RoundedCornerShape(7.dp)) {
-                    Text(match.detail.uppercase(), Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = if (match.state == "in") Color(0xFFB9D8FF) else InkMuted, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(match.detail.uppercase(), Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = if (match.state == "in" || match.state == "break") Color(0xFFB9D8FF) else InkMuted, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 if (match.state == "pre" && match.kickoffTime.isNotBlank()) {
                     Text(match.kickoffTime, color = Color(0xFFB9CBE0), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
