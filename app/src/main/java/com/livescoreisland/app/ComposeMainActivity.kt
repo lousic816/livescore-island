@@ -397,14 +397,12 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 Text(error!!, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp), color = if (matches.isEmpty()) Color(0xFFFFB86B) else InkMuted, fontSize = 11.sp)
             }
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (loading && matches.isEmpty()) item { Text("Loading live fixtures from football data…", Modifier.padding(22.dp), color = InkMuted) }
+                if (loading && matches.isEmpty()) Text("Loading live fixtures from football data…", Modifier.padding(22.dp), color = InkMuted)
                 val groups = visible.groupBy { it.league }
                 groups.forEach { (league, fixtures) ->
-                    item(key = "league_$league") {
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(5.dp, 17.dp).background(Electric, RoundedCornerShape(4.dp)))
-                            Text(league, Modifier.padding(start = 9.dp), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        }
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(5.dp, 17.dp).background(Electric, RoundedCornerShape(4.dp)))
+                        Text(league, Modifier.padding(start = 9.dp), color = InkMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                     fixtures.forEach { match ->
                         val changed = goalMatch == match.id
@@ -429,7 +427,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                             })
                     }
                 }
-                if (!loading && visible.isEmpty()) item {
+                if (!loading && visible.isEmpty()) {
                     Text(if (matches.isEmpty()) "No match data available right now." else "No matches in this filter.", Modifier.fillMaxWidth().padding(28.dp), color = InkMuted)
                 }
             }
