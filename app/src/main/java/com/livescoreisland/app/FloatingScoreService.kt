@@ -50,7 +50,7 @@ class FloatingScoreService : Service() {
         var awayScore: String, var detail: String, var state: String,
         var expanded: Boolean = false, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
-        var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
+        var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockPeriod: Int = 0, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
         val scorers: MutableList<String> = mutableListOf(),
@@ -362,7 +362,21 @@ class FloatingScoreService : Service() {
             return "$base+$extra′"
         }
         val elapsed = ((SystemClock.elapsedRealtime() - item.clockStartedAt).coerceAtLeast(0L) / 60_000L).toInt()
-        return "${item.clockBaseMinute + elapsed}′"
+        val totalMinute = item.clockBaseMinute + elapsed
+        // Use ESPN's period to format added time even when its detail only says 45' or 90'.
+        val period = item.clockPeriod.takeIf { it > 0 } ?: when {
+            item.clockBaseMinute >= 90 -> 2
+            item.clockBaseMinute in 45..59 -> 1
+            else -> 0
+        }
+        val stoppageBase = when {
+            period == 1 && totalMinute >= 45 -> 45
+            period == 2 && totalMinute >= 90 -> 90
+            else -> 0
+        }
+        return if (stoppageBase > 0 && totalMinute > stoppageBase) {
+            "${stoppageBase}+${totalMinute - stoppageBase}′"
+        } else "${totalMinute}′"
     }
 
     private val clockTicker = object : Runnable {
@@ -645,6 +659,7 @@ class FloatingScoreService : Service() {
                 var newAway: String? = null
                 var newDetail: String? = null
                 var newState: String? = null
+                var newPeriod: Int? = null
                 var detectedEvent: Pair<String, String>? = null
                 var detectedTeam: String? = null
                 var detectedStatusEvent: String? = null
@@ -673,6 +688,8 @@ class FloatingScoreService : Service() {
                     newDetail = statusType?.optString("shortDetail")?.takeIf { it.isNotBlank() }
                         ?: statusType?.optString("detail")?.takeIf { it.isNotBlank() }
                     newState = statusType?.optString("state")?.takeIf { it.isNotBlank() }
+                    newPeriod = statusType?.optInt("period", 0)?.takeIf { it > 0 }
+                        ?: statusObject?.optInt("period", 0)?.takeIf { it > 0 }
                     if (statusType?.optBoolean("completed", false) == true ||
                         statusType?.optString("name").orEmpty().lowercase() in setOf("status_final", "final", "full_time")) {
                         newState = "post"
@@ -766,7 +783,7 @@ class FloatingScoreService : Service() {
                     conn?.disconnect()
                 }
 
-                if (newDetail != null || newState != null || newHome != null || newAway != null || detectedEvent != null) {
+                if (newDetail != null || newState != null || newPeriod != null || newHome != null || newAway != null || detectedEvent != null) {
                     handler.post {
                         if (overlays[item.id] === item && item.pollVersion == version) {
                             val oldScore = item.homeScore + "-" + item.awayScore
@@ -793,6 +810,7 @@ class FloatingScoreService : Service() {
                             item.homeScore = newHome ?: item.homeScore
                             item.awayScore = newAway ?: item.awayScore
                             item.detail = newDetail ?: item.detail
+                            item.clockPeriod = newPeriod ?: item.clockPeriod
                             item.state = when {
                                 detectedStatusEvent == "halftime" -> "break"
                                 detectedStatusEvent == "secondhalf" -> "in"
