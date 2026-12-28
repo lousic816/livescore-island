@@ -622,6 +622,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                         }
                     }
                     "CALENDAR" -> {
+                        LaunchedEffect(activeTab) { if (activeTab == "CALENDAR") loadCalendarDay(selectedDateKey) }
                         LaunchedEffect(calendarMonth.timeInMillis) { loadMonthMarkers(calendarMonth) }
                         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -891,31 +892,39 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
 
 @Composable
 private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale: Float, onSelect: () -> Unit, onPin: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onSelect() }, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(19.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Electric.copy(alpha = if (goal) .75f else .12f))) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Card(
+        Modifier.fillMaxWidth().clickable { onSelect() },
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Electric.copy(alpha = if (goal) .65f else .07f))
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TeamBadge(match.home, Color(0xFF328BFF), 27, match.homeLogo)
-                    Text(match.home, Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text(match.homeScore.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.scale(if (goal) scale else 1f))
+                    TeamBadge(match.home, Electric, 21, match.homeLogo)
+                    Text(match.home, Modifier.padding(start = 7.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TeamBadge(match.away, Electric, 27, match.awayLogo)
-                    Text(match.away, Modifier.padding(start = 9.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text(match.awayScore.toString(), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.scale(if (goal) scale else 1f))
+                    TeamBadge(match.away, Mint, 21, match.awayLogo)
+                    Text(match.away, Modifier.padding(start = 7.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
-            Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
-                Surface(color = if (match.state == "in") Color(0xFF12345A) else Color(0xFF172A40), shape = RoundedCornerShape(7.dp)) {
-                    Text(match.detail.uppercase(), Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = if (match.state == "in" || match.state == "break") Color(0xFFB9D8FF) else InkMuted, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            Column(Modifier.width(42.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (match.state == "pre") {
+                    Text("–", color = InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("–", color = InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Text(match.homeScore.toString(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.scale(if (goal) scale else 1f))
+                    Text(match.awayScore.toString(), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.scale(if (goal) scale else 1f))
                 }
-                if (match.state == "pre" && match.kickoffTime.isNotBlank()) {
-                    Text(match.kickoffTime, color = Color(0xFFB9CBE0), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(7.dp))
-                Text(if (isPinned) "● PINNED" else "+ PIN", Modifier.clickable { onPin() }.padding(horizontal = 8.dp, vertical = 5.dp), color = if (isPinned) Color(0xFFB9D8FF) else Electric, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Column(Modifier.width(78.dp).padding(start = 5.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    if (match.state == "pre") match.kickoffTime.ifBlank { "SCHEDULED" } else if (match.state == "post") "FULL TIME" else match.detail.uppercase(),
+                    color = if (match.state == "in" || match.state == "break") Mint else InkMuted,
+                    fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
+                Text(if (isPinned) "● PINNED" else "+ PIN", Modifier.clickable { onPin() }.padding(vertical = 2.dp), color = if (isPinned) Mint else Electric, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
     }
