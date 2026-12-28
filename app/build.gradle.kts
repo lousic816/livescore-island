@@ -12,6 +12,11 @@ android {
         versionCode = 4
         versionName = "2.0"
     }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
