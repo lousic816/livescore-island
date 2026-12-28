@@ -180,23 +180,87 @@ class MainActivity : Activity() {
         setContentView(page)
     }
 
+
     private fun showCompetitions() {
-        val names = leagues.map { leagueNames[it] ?: it.uppercase() }.toTypedArray()
+        val rows = leagues.map { code ->
+            val count = allMatches.count { it.league == code }
+            (leagueNames[code] ?: code.uppercase()) + "  •  " + count + " fixtures"
+        }.toTypedArray()
         android.app.AlertDialog.Builder(this)
-            .setTitle("Competitions")
-            .setItems(names) { _, which ->
-                val chosen = leagues[which]
-                val matches = allMatches.filter { it.league == chosen }
-                matchList.removeAllViews()
-                if (matches.isEmpty()) {
-                    matchList.addView(label("No fixtures available for this competition right now.", 12f, muted, false))
-                } else {
-                    matches.forEach { matchList.addView(matchCard(match)); matchList.addView(space(8)) }
-                }
-                statusText.text = leagueNames[chosen] ?: chosen.uppercase()
-            }
-            .setPositiveButton("Close", null)
+            .setTitle("COMPETITIONS")
+            .setItems(rows) { _, which -> showStandings(leagues[which]) }
+            .setNegativeButton("CLOSE", null)
             .show()
+    }
+
+    private fun showStandings(league: String) {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(leagueNames[league] ?: league.uppercase())
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("CLOSE", null)
+            .create()
+        body.addView(label("Loading league table…", 13f, muted, false))
+        dialog.show()
+        thread(name = "league-table") {
+            val lines = mutableListOf<String>()
+            var failure = ""
+            var connection: HttpURLConnection? = null
+            try {
+                val endpoint = "https://site.api.espn.com/apis/v2/sports/soccer/" + league + "/standings"
+                connection = URL(endpoint).openConnection() as HttpURLConnection
+                connection.connectTimeout = 6000
+                connection.readTimeout = 7000
+                val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val groups = root.optJSONArray("children")
+                val entries = if (groups != null && groups.length() > 0) {
+                    groups.optJSONObject(0)?.optJSONObject("standings")?.optJSONArray("entries")
+                } else root.optJSONObject("standings")?.optJSONArray("entries")
+                if (entries != null) for (i in 0 until entries.length()) {
+                    val entry = entries.optJSONObject(i) ?: continue
+                    val team = entry.optJSONObject("team")?.optString("displayName").orEmpty()
+                    val stats = entry.optJSONArray("stats")
+                    var points = "-"
+                    var played = "-"
+                    var won = "-"
+                    var drawn = "-"
+                    var lost = "-"
+                    var goalDiff = "-"
+                    if (stats != null) for (j in 0 until stats.length()) {
+                        val stat = stats.optJSONObject(j) ?: continue
+                        val key = stat.optString("name") + " " + stat.optString("abbreviation")
+                        val value = stat.optString("displayValue", stat.optString("value", "-"))
+                        when {
+                            key.contains("points", true) -> points = value
+                            key.contains("gamesPlayed", true) || key.contains("played", true) -> played = value
+                            key.contains("wins", true) -> won = value
+                            key.contains("ties", true) || key.contains("draw", true) -> drawn = value
+                            key.contains("losses", true) -> lost = value
+                            key.contains("pointDifferential", true) || key.contains("goalDifference", true) -> goalDiff = value
+                        }
+                    }
+                    if (team.isNotBlank()) lines.add((i + 1).toString() + ". " + team + "   Pts " + points + "   MP " + played + "   W " + won + " D " + drawn + " L " + lost + "   GD " + goalDiff)
+                }
+                if (lines.isEmpty()) failure = "The provider has not supplied a table for this competition."
+            } catch (_: Exception) {
+                failure = "League standings are unavailable right now. Try again later."
+            } finally { connection?.disconnect() }
+            runOnUiThread {
+                body.removeAllViews()
+                if (failure.isNotBlank()) body.addView(label(failure, 13f, muted, false))
+                else lines.forEach { line ->
+                    body.addView(label(line, 12f, white, false).apply {
+                        setPadding(dp(4), dp(10), dp(4), dp(10))
+                        background = rounded(panel, 8)
+                    })
+                    body.addView(space(5))
+                }
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(blue)
+            }
+        }
     }
 
     private fun showSettings() {
