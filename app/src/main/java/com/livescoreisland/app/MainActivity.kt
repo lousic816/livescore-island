@@ -81,7 +81,7 @@ class MainActivity : Activity() {
     private fun buildHome() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            setBackgroundColor(Color.rgb(5, 14, 26))
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -89,9 +89,10 @@ class MainActivity : Activity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(16))
+            setPadding(dp(16), dp(15), dp(16), dp(22))
         }
 
+        // Compact sports-first masthead.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -100,50 +101,59 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        brand.addView(label("LOUSIC  /  FOOTBALL", 9f, Color.rgb(105, 174, 255), true))
-        brand.addView(label("Live scores", 25f, white, true))
+        brand.addView(label("LIVESCORE  /  FOOTBALL", 9f, Color.rgb(93, 170, 255), true))
+        brand.addView(label("Match centre", 26f, white, true))
         header.addView(brand)
-        val settings = label("⚙", 21f, white, true).apply {
-            gravity = Gravity.CENTER
-            background = rounded(panel, 13)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            setOnClickListener { showSettings() }
-        }
-        header.addView(settings)
         refreshButton = label("↻", 22f, white, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(25, 65, 110), 13)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
+            background = rounded(Color.rgb(22, 65, 112), 14)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
             setOnClickListener { loadMatches() }
         }
-        val refreshLp = LinearLayout.LayoutParams(-2, -2)
-        refreshLp.leftMargin = dp(8)
-        header.addView(refreshButton, refreshLp)
-        content.addView(header)
-        content.addView(space(15))
-
-        val intro = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(Color.rgb(10, 39, 70), 16)
-            setPadding(dp(14), dp(13), dp(14), dp(13))
+        header.addView(refreshButton)
+        val settings = label("⋮", 22f, white, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(15, 31, 51), 14)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            setOnClickListener { showSettings() }
         }
-        intro.addView(label("MATCHDAY CENTRE", 9f, Color.rgb(125, 190, 255), true))
-        intro.addView(space(4))
-        intro.addView(label("Every match. One place.", 17f, white, true))
-        intro.addView(space(3))
-        statusText = label("Connecting to live scores…", 10f, Color.rgb(190, 210, 232), false)
-        intro.addView(statusText)
-        content.addView(intro)
-        content.addView(space(14))
+        val settingsLp = LinearLayout.LayoutParams(-2, -2)
+        settingsLp.leftMargin = dp(8)
+        header.addView(settings, settingsLp)
+        content.addView(header)
+        content.addView(space(16))
 
+        // Live status panel replaces the old promotional banner.
+        val livePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.rgb(10, 37, 67), 18)
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+        }
+        val liveTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        liveTop.addView(label("●  FOOTBALL CENTRE", 9f, Color.rgb(89, 190, 255), true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        liveTop.addView(label("LIVE UPDATES", 8f, Color.rgb(165, 198, 229), true))
+        livePanel.addView(liveTop)
+        livePanel.addView(space(7))
+        livePanel.addView(label("Follow every moment.", 20f, white, true))
+        livePanel.addView(space(4))
+        statusText = label("Connecting to live scores…", 11f, Color.rgb(190, 215, 239), false)
+        livePanel.addView(statusText)
+        content.addView(livePanel)
+        content.addView(space(16))
+
+        // Search is placed before the fixture controls for faster access.
         val searchBox = EditText(this).apply {
-            hint = "Search teams, competitions or matches"
+            hint = "Search teams, leagues and matches"
             setSingleLine(true)
             textSize = 13f
             setTextColor(white)
             setHintTextColor(muted)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = rounded(panel, 13)
+            setPadding(dp(15), dp(11), dp(15), dp(11))
+            background = rounded(Color.rgb(14, 29, 47), 14)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -153,19 +163,23 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(47)))
-        content.addView(space(13))
+        content.addView(searchBox, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(space(17))
 
-        val filterHeading = LinearLayout(this).apply {
+        val sectionHeading = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        filterHeading.addView(label("MATCHES", 10f, Color.rgb(120, 184, 255), true), LinearLayout.LayoutParams(0, -2, 1f))
-        filterHeading.addView(label("TODAY'S FIXTURES", 9f, muted, true))
-        content.addView(filterHeading)
-        content.addView(space(9))
+        sectionHeading.addView(label("MATCHES", 15f, white, true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        sectionHeading.addView(label("TODAY  ·  ALL COMPETITIONS", 8f, muted, true))
+        content.addView(sectionHeading)
+        content.addView(space(10))
 
-        val filters = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val filters = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+        }
         val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "FAVOURITES").forEach { f ->
             val chip = TextView(this).apply {
@@ -173,16 +187,18 @@ class MainActivity : Activity() {
                 textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setPadding(dp(14), dp(9), dp(14), dp(9))
-                setTextColor(if (activeFilter == f) white else muted)
-                background = rounded(if (activeFilter == f) blue else panel, 20)
+                setPadding(dp(15), dp(10), dp(15), dp(10))
+                setTextColor(if (activeFilter == f) Color.WHITE else Color.rgb(171, 190, 211))
+                background = rounded(if (activeFilter == f) Color.rgb(24, 105, 190) else Color.rgb(15, 31, 50), 22)
                 setOnClickListener {
                     activeFilter = f
                     for (i in 0 until filterRow.childCount) {
                         val child = filterRow.getChildAt(i) as TextView
                         val key = child.text.toString().replace("●  ", "")
-                        child.background = rounded(if (key == f) blue else panel, 20)
-                        child.setTextColor(if (key == f) white else muted)
+                        child.background = rounded(
+                            if (key == f) Color.rgb(24, 105, 190) else Color.rgb(15, 31, 50), 22
+                        )
+                        child.setTextColor(if (key == f) Color.WHITE else Color.rgb(171, 190, 211))
                     }
                     renderMatches()
                 }
@@ -193,43 +209,47 @@ class MainActivity : Activity() {
         }
         filters.addView(filterRow)
         content.addView(filters)
-        content.addView(space(10))
+        content.addView(space(14))
 
+        // Floating tracker is now a compact utility row, not the main visual focus.
         val tracker = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.rgb(14, 32, 54), 12)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(Color.rgb(12, 26, 43), 14)
+            setPadding(dp(13), dp(11), dp(11), dp(11))
         }
         val trackerText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        trackerText.addView(label("FLOATING MATCH TRACKER", 9f, Color.rgb(120, 184, 255), true))
-        trackerText.addView(label("Keep a live score above other apps", 11f, white, false))
+        trackerText.addView(label("FLOATING SCOREBOARD", 9f, Color.rgb(103, 177, 255), true))
+        trackerText.addView(label("Pin a match over other apps", 10f, Color.rgb(190, 205, 222), false))
         tracker.addView(trackerText)
-        tracker.addView(actionButton("CHOOSE MATCH  →", true) { showMatchPicker() }, LinearLayout.LayoutParams(-2, dp(36)))
+        tracker.addView(actionButton("TRACK A MATCH  →", true) { showMatchPicker() },
+            LinearLayout.LayoutParams(-2, dp(36)))
         content.addView(tracker)
-        content.addView(space(11))
+        content.addView(space(8))
 
         matchList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(matchList)
         matchList.addView(TextView(this).apply {
-            text = "Loading today's football…"
+            text = "Loading fixtures…"
             textSize = 12f
             setTextColor(muted)
             gravity = Gravity.CENTER
             setPadding(0, dp(34), 0, dp(34))
         })
+
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        // Persistent bottom navigation with clearer active-state styling.
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(6), dp(4), dp(6))
+            setPadding(dp(5), dp(7), dp(5), dp(7))
             setBackgroundColor(Color.rgb(7, 17, 30))
-            elevation = dp(12).toFloat()
+            elevation = dp(14).toFloat()
         }
         val navItems = listOf("⌂\nHOME", "●\nLIVE", "▤\nLEAGUES", "★\nSAVED", "⌕\nSEARCH")
         navItems.forEachIndexed { index, title ->
@@ -239,23 +259,26 @@ class MainActivity : Activity() {
                 textSize = 9f
                 setLineSpacing(dp(3).toFloat(), 1f)
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (index == 0) Color.rgb(100, 175, 255) else muted)
+                setTextColor(if (index == 0) Color.rgb(104, 181, 255) else Color.rgb(139, 158, 180))
                 setOnClickListener {
                     when (index) {
                         0 -> { activeFilter = "ALL"; searchBox.clearFocus(); renderMatches() }
                         1 -> { activeFilter = "LIVE"; renderMatches() }
                         2 -> showCompetitions()
                         3 -> { activeFilter = "FAVOURITES"; renderMatches() }
-                        4 -> { searchBox.requestFocus(); searchBox.performClick(); val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager; imm.showSoftInput(searchBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
+                        4 -> {
+                            searchBox.requestFocus()
+                            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            imm.showSoftInput(searchBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
                     }
                 }
             }
-            bottom.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+            bottom.addView(item, LinearLayout.LayoutParams(0, dp(50), 1f))
         }
         page.addView(bottom)
         setContentView(page)
     }
-
 
     private fun showCompetitions() {
         val rows = leagues.map { code ->
