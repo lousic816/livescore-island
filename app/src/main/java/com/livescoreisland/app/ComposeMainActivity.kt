@@ -270,9 +270,10 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                 if (showAnimationLab) {
                     Text("Fake match • no live data changes", color = InkMuted, fontSize = 10.sp)
                     val demoEvents = listOf("goal" to "GOAL", "goal-away" to "AWAY GOAL",
-                        "yellow" to "YELLOW", "red" to "RED", "penalty" to "PENALTY",
-                        "var" to "VAR", "kickoff" to "KICK-OFF", "halftime" to "HALF-TIME",
-                        "fulltime" to "FULL-TIME")
+                        "yellow" to "YELLOW", "red" to "RED", "penalty_goal" to "PENALTY GOAL",
+                        "penalty_saved" to "SAVED", "penalty_missed" to "MISSED",
+                        "var_confirmed" to "VAR OK", "var_overturned" to "VAR OVERTURN",
+                        "kickoff" to "KICK-OFF", "halftime" to "HALF-TIME", "fulltime" to "FULL-TIME")
                     demoEvents.chunked(4).forEach { group ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             group.forEach { (eventType, title) ->
