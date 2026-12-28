@@ -430,7 +430,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                     putExtra("home", match.home); putExtra("away", match.away)
                                     putExtra("homeLogo", match.homeLogo); putExtra("awayLogo", match.awayLogo)
                                     putExtra("score", "${match.homeScore} - ${match.awayScore}")
-                                    putExtra("status", match.detail); putExtra("fake", false)
+                                    putExtra("status", match.detail); putExtra("kickoffTime", match.kickoffTime); putExtra("fake", false)
                                 }
                                 if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
                             }
