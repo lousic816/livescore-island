@@ -39,7 +39,6 @@ class FloatingScoreService : Service() {
     private val navy = Color.rgb(9, 25, 46)
     private val softWhite = Color.rgb(232, 241, 252)
     private val mutedBlue = Color.rgb(153, 184, 219)
-    private val crestLoads = ConcurrentHashMap.newKeySet<String>()
     private val white = Color.WHITE
     private val maxOverlays = 5
     private val crestCache = ConcurrentHashMap<String, Bitmap>()
@@ -278,7 +277,7 @@ class FloatingScoreService : Service() {
             root.addView(compact)
         } else {
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            top.addView(label(if (live) "● LIVE" else item.detail.ifBlank { "MATCH" }.uppercase(), 9f, if (live) Color.rgb(20, 160, 105) else Color.rgb(100, 115, 132), true), LinearLayout.LayoutParams(0, dp(18), 1f))
+            top.addView(label(if (live) "● LIVE" else item.detail.ifBlank { "MATCH" }.uppercase(), 9f, if (live) Color.rgb(91, 205, 165) else mutedBlue, true), LinearLayout.LayoutParams(0, dp(18), 1f))
             item.clockView = label(clockLabel(item), 9f, Color.rgb(25, 112, 220), true).apply { gravity = Gravity.CENTER }
             top.addView(item.clockView, LinearLayout.LayoutParams(dp(42), dp(18)))
             root.addView(top)
@@ -356,7 +355,6 @@ class FloatingScoreService : Service() {
         if (url.isBlank()) return
         target.tag = url
         crestCache[url]?.let { target.setImageBitmap(it); return }
-        if (!crestLoads.add(url)) return
         thread(name = "lousic-crest") {
             var connection: HttpURLConnection? = null
             var bitmap: Bitmap? = null
@@ -372,7 +370,6 @@ class FloatingScoreService : Service() {
             } catch (_: Exception) {
             } finally {
                 connection?.disconnect()
-                crestLoads.remove(url)
             }
             bitmap?.let { loaded ->
                 handler.post {
