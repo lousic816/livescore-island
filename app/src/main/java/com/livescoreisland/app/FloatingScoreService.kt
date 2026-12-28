@@ -126,7 +126,17 @@ class FloatingScoreService : Service() {
                         if (dragging) { p.x=(sx+dx).coerceAtLeast(0); p.y=(sy+dy).coerceAtLeast(0); try { wm.updateViewLayout(root,p) } catch (_:Exception) {} }
                         return true
                     }
-                    MotionEvent.ACTION_UP -> { if (!dragging) { item.expanded=!item.expanded; render(item) }; return true }
+                    MotionEvent.ACTION_UP -> {
+                        if (!dragging) {
+                            item.expanded = !item.expanded
+                            root.animate().cancel()
+                            root.animate().scaleX(0.92f).scaleY(0.92f).alpha(0.82f).setDuration(85L).withEndAction {
+                                render(item)
+                                root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150L).start()
+                            }.start()
+                        }
+                        return true
+                    }
                 }
                 return true
             }
@@ -289,8 +299,8 @@ class FloatingScoreService : Service() {
                             render(item)
                             if(oldScore != item.homeScore + "-" + item.awayScore) {
                                 item.view?.animate()?.cancel()
-                                item.view?.animate()?.scaleX(1.08f)?.scaleY(1.08f)?.setDuration(180)?.withEndAction {
-                                    item.view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(180)?.start()
+                                item.view?.animate()?.scaleX(1.09f)?.scaleY(1.09f)?.setDuration(150)?.withEndAction {
+                                    item.view?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(190)?.start()
                                 }?.start()
                             }
                         }
