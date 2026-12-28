@@ -22,7 +22,7 @@ import kotlin.concurrent.thread
 class FloatingScoreService : Service() {
     private lateinit var wm: WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val overlays = LinkedHashMap<String, Overlay>()
+    private val overlays = java.util.concurrent.ConcurrentHashMap<String, Overlay>()
     private val blue = Color.rgb(25, 76, 128)
     private val white = Color.WHITE
     private val maxOverlays = 5
