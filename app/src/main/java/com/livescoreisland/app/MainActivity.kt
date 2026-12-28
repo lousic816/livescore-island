@@ -326,6 +326,16 @@ class MainActivity : Activity() {
         val live = m.state == "in"
         top.addView(label(if (live) "● LIVE" else m.detail.uppercase(), 9f, if (live) Color.rgb(65, 220, 150) else muted, true), LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(label("⚽  MATCH", 9f, muted, true))
+        top.addView(label(if (favouriteMatches.contains(m.id)) "★" else "☆", 19f, if (favouriteMatches.contains(m.id)) Color.rgb(255, 196, 70) else muted, true).apply {
+            setPadding(dp(10), 0, 0, 0)
+            setOnClickListener {
+                if (!favouriteMatches.add(m.id)) favouriteMatches.remove(m.id)
+                getSharedPreferences("lousic_scores", MODE_PRIVATE).edit().putStringSet("favourite_matches", favouriteMatches.toSet()).apply()
+                text = if (favouriteMatches.contains(m.id)) "★" else "☆"
+                setTextColor(if (favouriteMatches.contains(m.id)) Color.rgb(255, 196, 70) else muted)
+                if (activeFilter == "FAVOURITES") renderMatches()
+            }
+        })
         card.addView(top)
         card.addView(space(10))
         val teams = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
