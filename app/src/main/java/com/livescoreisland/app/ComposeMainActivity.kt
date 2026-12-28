@@ -241,7 +241,9 @@ private fun parseSportradarMatches(root: JSONObject): List<LiveMatch> {
         val context = event.optJSONObject("sport_event_context") ?: JSONObject()
         val competition = context.optJSONObject("competition") ?: context.optJSONObject("tournament")
             ?: context.optJSONObject("category") ?: JSONObject()
-        val league = competition.optString("name").ifBlank { "FOOTBALL" }
+        val categoryName = context.optJSONObject("category")?.optString("name").orEmpty()
+        val competitionName = competition.optString("name").ifBlank { "FOOTBALL" }
+        val league = if (categoryName.isNotBlank() && !competitionName.contains(categoryName, true)) "$categoryName • $competitionName" else competitionName
         val id = event.optString("id")
         if (id.isBlank()) continue
         val state = statusState(status)
@@ -344,7 +346,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     LaunchedEffect(Unit) {
         while (true) {
             refresh()
-            delay(5_000)
+            delay(15_000)
         }
     }
 
@@ -385,7 +387,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
             }
             Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("MATCH CENTRE", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 5s", color = InkMuted, fontSize = 9.sp)
+                Text(if (refreshing) "UPDATING…" else "SCORES UPDATE EVERY 15s", color = InkMuted, fontSize = 9.sp)
             }
             var showAnimationLab by remember { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
