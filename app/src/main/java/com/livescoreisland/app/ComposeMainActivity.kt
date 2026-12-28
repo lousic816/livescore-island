@@ -68,6 +68,12 @@ private data class MatchEvent(
 )
 
 private data class EspnLink(val title: String, val url: String)
+private data class MatchStat(val label: String, val home: String, val away: String)
+private data class MatchDetails(
+    val events: List<MatchEvent>,
+    val links: List<EspnLink>,
+    val stats: List<MatchStat>
+)
 
 private fun collectEspnLinks(value: Any?): List<EspnLink> {
     val found = linkedMapOf<String, EspnLink>()
@@ -273,14 +279,14 @@ private suspend fun loadLiveMatches(dateKey: String): List<LiveMatch> = withCont
     }
 }
 
-private suspend fun fetchMatchDetails(match: LiveMatch): Pair<List<MatchEvent>, List<EspnLink>> = withContext(Dispatchers.IO) {
+private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withContext(Dispatchers.IO) {
     try {
         val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${match.leagueCode}/summary?event=${match.id}"
         val root = fetchEspnJson(url)
         val links = (match.espnLinks + collectEspnLinks(root)).distinctBy { it.url }
-        val plays = root.optJSONArray("plays") ?: return@withContext (emptyList<MatchEvent>() to links)
-        buildList {
-            for (i in 0 until plays.length()) {
+        val plays = root.optJSONArray("plays")
+        val events = buildList {
+            if (plays != null) for (i in 0 until plays.length()) {
                 val play = plays.optJSONObject(i) ?: continue
                 val description = play.optString("text").ifBlank {
                     play.optJSONObject("type")?.optString("text").orEmpty()
@@ -298,8 +304,36 @@ private suspend fun fetchMatchDetails(match: LiveMatch): Pair<List<MatchEvent>, 
                 val minute = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
                 add(MatchEvent(play.optString("id", i.toString()), minute, description, kind))
             }
-        }.takeLast(30).reversed() to links
-    } catch (_: Exception) { emptyList<MatchEvent>() to match.espnLinks }
+        }.takeLast(40).reversed()
+
+        val teamStats = linkedMapOf<String, Map<String, String>>()
+        val teamRows = root.optJSONObject("boxscore")?.optJSONArray("teams")
+        if (teamRows != null) for (i in 0 until teamRows.length()) {
+            val row = teamRows.optJSONObject(i) ?: continue
+            val team = row.optJSONObject("team") ?: JSONObject()
+            val teamName = team.optString("displayName").ifBlank { team.optString("name") }
+            val values = linkedMapOf<String, String>()
+            val stats = row.optJSONArray("statistics")
+            if (stats != null) for (j in 0 until stats.length()) {
+                val stat = stats.optJSONObject(j) ?: continue
+                val label = stat.optString("label").ifBlank {
+                    stat.optString("displayName").ifBlank { stat.optString("name") }
+                }
+                val value = stat.optString("displayValue").ifBlank { stat.optString("value") }
+                if (label.isNotBlank() && value.isNotBlank()) values[label] = value
+            }
+            if (teamName.isNotBlank() && values.isNotEmpty()) teamStats[teamName] = values
+        }
+        val homeStats = teamStats.entries.firstOrNull { it.key.contains(match.home, true) || match.home.contains(it.key, true) }?.value.orEmpty()
+        val awayStats = teamStats.entries.firstOrNull { it.key.contains(match.away, true) || match.away.contains(it.key, true) }?.value.orEmpty()
+        val stats = homeStats.keys.intersect(awayStats.keys).map { label ->
+            MatchStat(label, homeStats[label].orEmpty(), awayStats[label].orEmpty())
+        }
+
+        MatchDetails(events, links, stats)
+    } catch (_: Exception) {
+        MatchDetails(emptyList(), match.espnLinks, emptyList())
+    }
 }
 @Composable
 private fun LousicScoreApp(permissionGranted: Boolean) {
@@ -324,6 +358,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var goalMatch by remember { mutableStateOf<String?>(null) }
     var selectedEvents by remember { mutableStateOf<List<MatchEvent>>(emptyList()) }
     var selectedLinks by remember { mutableStateOf<List<EspnLink>>(emptyList()) }
+    var selectedStats by remember { mutableStateOf<List<MatchStat>>(emptyList()) }
+    var matchCentreTab by remember { mutableStateOf("TIMELINE") }
     var eventsLoading by remember { mutableStateOf(false) }
     val goalScale by animateFloatAsState(if (goalMatch != null) 1.07f else 1f, spring(), label = "scoreGoal")
 
@@ -589,16 +625,19 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         selected?.let { match ->
             LaunchedEffect(match.id) {
                 selectedEvents = emptyList()
+                selectedStats = emptyList()
                 selectedLinks = match.espnLinks
+                matchCentreTab = "TIMELINE"
                 var firstLoad = true
                 while (true) {
                     if (firstLoad) eventsLoading = true
                     val details = fetchMatchDetails(match)
-                    if (details.first.isNotEmpty()) selectedEvents = details.first
-                    if (details.second.isNotEmpty()) selectedLinks = details.second
+                    if (details.events.isNotEmpty()) selectedEvents = details.events
+                    if (details.stats.isNotEmpty()) selectedStats = details.stats
+                    if (details.links.isNotEmpty()) selectedLinks = details.links
                     eventsLoading = false
                     firstLoad = false
-                    delay(5000)
+                    delay(15_000)
                 }
             }
             Dialog(onDismissRequest = { selected = null }) {
@@ -624,8 +663,16 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                         Text(when (match.state) { "in" -> "LIVE MATCH"; "break" -> "HALF-TIME"; "post" -> "FULL TIME"; else -> "FIXTURE" }, color = Electric, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                         Text("Live match information and event timeline.", color = InkMuted, fontSize = 12.sp)
                         Spacer(Modifier.height(10.dp))
-                        Text("MATCH EVENTS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        if (eventsLoading) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("TIMELINE" to true, "STATS" to selectedStats.isNotEmpty()).filter { it.second }.forEach { tab ->
+                                FilterChip(selected = matchCentreTab == tab.first, onClick = { matchCentreTab = tab.first },
+                                    label = { Text(tab.first, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .25f), selectedLabelColor = Color.White, labelColor = InkMuted))
+                            }
+                        }
+                        if (matchCentreTab == "TIMELINE") {
+                            Text("MATCH EVENTS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            if (eventsLoading) {
                             Text("Loading play-by-play…", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
                         } else if (selectedEvents.isEmpty()) {
                             Text("No play-by-play events are available for this match yet.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
@@ -638,6 +685,29 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                             Text(event.kind, color = Electric, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                                             Text(event.description, color = Color.White, fontSize = 11.sp)
                                         }
+                                    }
+                                }
+                            }
+                        }
+                        } else if (matchCentreTab == "STATS" && selectedStats.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(match.home, Modifier.weight(1f), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("STATISTIC", Modifier.weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text(match.away, Modifier.weight(1f), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            }
+                            selectedStats.forEach { stat ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(stat.home, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(stat.label, color = InkMuted, fontSize = 10.sp)
+                                        Text(stat.away, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(Modifier.fillMaxWidth().height(4.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
+                                            Box(Modifier.fillMaxWidth().fillMaxHeight().background(Electric, RoundedCornerShape(4.dp)))
+                                        }
+                                        Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF25415F), RoundedCornerShape(4.dp)))
                                     }
                                 }
                             }
