@@ -47,7 +47,7 @@ class FloatingScoreService : Service() {
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
-        var kickoffTime: String = ""
+        var kickoffTime: String = "", var eventTeam: String = "home"
     )
 
     override fun onCreate() {
@@ -75,6 +75,7 @@ class FloatingScoreService : Service() {
             existing.awayScore = intent?.getStringExtra("score")?.substringAfter(" - ") ?: existing.awayScore
             existing.detail = intent?.getStringExtra("status") ?: existing.detail
             existing.kickoffTime = intent?.getStringExtra("kickoffTime") ?: existing.kickoffTime
+            existing.eventTeam = intent?.getStringExtra("event_team") ?: existing.eventTeam
             existing.state = stateFrom(existing.detail, existing.state)
             if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
                 val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
@@ -101,7 +102,8 @@ class FloatingScoreService : Service() {
             stateFrom(intent?.getStringExtra("status").orEmpty(), "pre"),
             fake = intent?.getBooleanExtra("fake", false) == true,
             eventBanner = null,
-            kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty()
+            kickoffTime = intent?.getStringExtra("kickoffTime").orEmpty(),
+            eventTeam = intent?.getStringExtra("event_team") ?: "home"
         )
         item.clockBaseMinute = parseMinute(item.detail)
         item.clockStartedAt = SystemClock.elapsedRealtime()
@@ -388,7 +390,7 @@ class FloatingScoreService : Service() {
     }
 
     private fun animateGoalFlight(item: Overlay, root: LinearLayout, token: Int, onEnd: () -> Unit) {
-        val tint = Color.rgb(49, 145, 255)
+        val tint = if (item.eventTeam.equals("away", true)) Color.rgb(42, 218, 160) else Color.rgb(49, 145, 255)
         val flight = GoalFlightView(this, tint)
         root.addView(flight, 0, LinearLayout.LayoutParams(-1, dp(30)))
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
