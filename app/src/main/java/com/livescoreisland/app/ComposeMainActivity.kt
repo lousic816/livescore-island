@@ -358,8 +358,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("LOUSIC  /  FOOTBALL", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text("Livescore", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                    Text("LOUSIC  /  MATCHDAY", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text("Matchday", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
                 }
                 Surface(color = Color(0xFF123B38), shape = RoundedCornerShape(50)) {
                     Text("●  $liveCount LIVE", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
