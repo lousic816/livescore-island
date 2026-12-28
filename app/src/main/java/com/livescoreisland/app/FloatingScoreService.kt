@@ -2,6 +2,7 @@ package com.livescoreisland.app
 
 import android.app.*
 import android.animation.ObjectAnimator
+import android.animation.AnimatorSet
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -40,6 +41,10 @@ class FloatingScoreService : Service() {
     private var lastAnimatedScore = ""
     private var pollThreadActive = false
     private val crestCache = mutableMapOf<String, Bitmap>()
+    private var lastEventIds = mutableSetOf<String>()
+    private var eventBaselineReady = false
+    private var lastStatusCategory = ""
+    private var momentBanner: TextView? = null
 
     private val blue = Color.rgb(25, 76, 128)
     private val navy = Color.rgb(8, 25, 47)
@@ -199,22 +204,100 @@ class FloatingScoreService : Service() {
         root.setPadding(dp(5), dp(4), dp(5), dp(4))
         root.background = rounded(0xF20A1D35.toInt(), 11)
         root.elevation = dp(8).toFloat()
-        val live = status.contains("LIVE", true) || status.contains("HALF", true) || status.contains("1ST", true) || status.contains("2ND", true) || status.contains("'", true) || status.matches(Regex(".*\\d+.*"))
-        val minute = Regex("\\d+").find(status)?.value?.let { it + "′" } ?: if (live) "LIVE" else status.take(8).uppercase()
-        val scoreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val live = status.contains("LIVE", true) || status.contains("HALF", true) ||
+            status.contains("1ST", true) || status.contains("2ND", true) ||
+            status.contains("'", true) || status.matches(Regex(".*\\d+.*"))
+        val minute = Regex("\\d+").find(status)?.value?.let { it + "′" }
+            ?: if (live) "LIVE" else status.take(8).uppercase()
+        val scoreRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            tag = "score-row"
+        }
         scoreRow.addView(miniCrest(homeLogo))
-        scoreRow.addView(text(score.substringBefore("-").trim().ifBlank { "0" }, 13f, true).apply { setTextColor(white); gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(2), 0) })
-        scoreRow.addView(text(":", 11f, true).apply { setTextColor(Color.rgb(130, 165, 205)); gravity = Gravity.CENTER })
-        scoreRow.addView(text(score.substringAfter("-", "").trim().ifBlank { "0" }, 13f, true).apply { setTextColor(white); gravity = Gravity.CENTER; setPadding(dp(2), 0, dp(4), 0) })
+        scoreRow.addView(text(score.substringBefore("-").trim().ifBlank { "0" }, 13f, true).apply {
+            setTextColor(white); gravity = Gravity.CENTER; setPadding(dp(4), 0, dp(2), 0); tag = "home-score"
+        })
+        scoreRow.addView(text(":", 11f, true).apply {
+            setTextColor(Color.rgb(130, 165, 205)); gravity = Gravity.CENTER
+        })
+        scoreRow.addView(text(score.substringAfter("-", "").trim().ifBlank { "0" }, 13f, true).apply {
+            setTextColor(white); gravity = Gravity.CENTER; setPadding(dp(2), 0, dp(4), 0); tag = "away-score"
+        })
         scoreRow.addView(miniCrest(awayLogo))
         root.addView(scoreRow)
         val info = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        info.addView(text(minute, 8f, true).apply { setTextColor(if (live) Color.rgb(72, 220, 150) else Color.rgb(160, 185, 215)); gravity = Gravity.CENTER; maxLines = 1 })
-        if (expanded) info.addView(text("  ·  " + home + " vs " + away, 7f, true).apply { setTextColor(Color.rgb(205, 220, 238)); gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        info.addView(text(minute, 8f, true).apply {
+            setTextColor(if (live) Color.rgb(72, 220, 150) else Color.rgb(160, 185, 215))
+            gravity = Gravity.CENTER; maxLines = 1
+        })
+        if (expanded) info.addView(text("  ·  " + home + " vs " + away, 7f, true).apply {
+            setTextColor(Color.rgb(205, 220, 238)); gravity = Gravity.CENTER
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        })
         root.addView(info)
         root.alpha = 1f
         root.scaleX = 1f
         root.scaleY = 1f
+    }
+
+    private fun animateScoreChange() {
+        val root = panel ?: return
+        val scoreRow = root.findViewWithTag<View>("score-row") ?: root
+        scoreRow.animate().cancel()
+        scoreRow.scaleX = 1f
+        scoreRow.scaleY = 1f
+        scoreRow.animate().scaleX(1.16f).scaleY(1.16f).setDuration(180)
+            .withEndAction {
+                scoreRow.animate().scaleX(1f).scaleY(1f).setDuration(260)
+                    .setInterpolator(OvershootInterpolator()).start()
+            }.start()
+    }
+
+    private fun showMoment(label: String, color: Int) {
+        val root = panel ?: return
+        momentBanner?.let { root.removeView(it) }
+        val banner = text(label, 10f, true).apply {
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            background = rounded(color, 7)
+            alpha = 0f
+            scaleX = 0.72f
+            scaleY = 0.72f
+        }
+        momentBanner = banner
+        root.addView(banner, 0, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        banner.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+            .setInterpolator(OvershootInterpolator()).withEndAction {
+                banner.postDelayed({
+                    if (momentBanner === banner) {
+                        banner.animate().alpha(0f).translationY(-dp(5).toFloat()).setDuration(250)
+                            .withEndAction {
+                                if (momentBanner === banner) {
+                                    root.removeView(banner)
+                                    momentBanner = null
+                                }
+                            }.start()
+                    }
+                }, 2600)
+            }.start()
+        val pulse = ObjectAnimator.ofFloat(root, View.ELEVATION, dp(8).toFloat(), dp(18).toFloat(), dp(8).toFloat())
+        pulse.duration = 650
+        pulse.start()
+    }
+
+    private fun statusCategory(value: String): String {
+        val v = value.lowercase()
+        return when {
+            v.contains("full") || v == "ft" -> "FULL"
+            v.contains("half") || v == "ht" -> "HALF"
+            v.contains("live") || v.contains("1st") || v.contains("2nd") || v.contains("period") -> "LIVE"
+            v.contains("scheduled") || v.contains("not started") -> "PRE"
+            else -> v
+        }
     }
 
     private fun poll() {
@@ -232,17 +315,76 @@ class FloatingScoreService : Service() {
                     val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
                     val cp = j.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
                     val teams = cp?.optJSONArray("competitors")
+                    var newScore = score
                     if (teams != null) {
                         var h = "0"; var a = "0"
                         for (k in 0 until teams.length()) {
                             val t = teams.getJSONObject(k)
-                            if (t.optString("homeAway") == "home") h = t.optString("score", "0") else a = t.optString("score", "0")
+                            if (t.optString("homeAway") == "home") h = t.optString("score", "0")
+                            else a = t.optString("score", "0")
                         }
-                        score = "$h - $a"
+                        newScore = "$h - $a"
                     }
-                    status = cp?.optJSONObject("status")?.optJSONObject("type")?.optString("shortDetail", status) ?: status
+                    val newStatus = cp?.optJSONObject("status")?.optJSONObject("type")
+                        ?.optString("shortDetail", status) ?: status
+                    val newCategory = statusCategory(newStatus)
+                    val oldCategory = statusCategory(status)
+                    val oldParts = Regex("\\d+").findAll(score).map { it.value.toIntOrNull() ?: 0 }.toList()
+                    val newParts = Regex("\\d+").findAll(newScore).map { it.value.toIntOrNull() ?: 0 }.toList()
+                    val scoreChanged = newScore != score
+                    val categoryChanged = newCategory != oldCategory
+                    val eventIdsNow = mutableSetOf<String>()
+                    val eventMessages = mutableListOf<Pair<String, Int>>()
+                    val plays = j.optJSONArray("plays")
+                    if (plays != null) {
+                        for (i in 0 until plays.length()) {
+                            val play = plays.optJSONObject(i) ?: continue
+                            val id = play.optString("id", play.optString("sequenceNumber", ""))
+                            val detail = (play.optString("text") + " " +
+                                play.optJSONObject("type")?.optString("text", "")).lowercase()
+                            if (id.isNotBlank()) eventIdsNow.add(id)
+                            when {
+                                detail.contains("red card") -> eventMessages.add("RED CARD" to Color.rgb(210, 48, 58))
+                                detail.contains("yellow card") -> eventMessages.add("YELLOW CARD" to Color.rgb(205, 155, 25))
+                                detail.contains("goal") -> eventMessages.add("GOAL!" to Color.rgb(25, 160, 100))
+                            }
+                        }
+                    }
+                    val freshEvents = if (eventBaselineReady) eventMessages else emptyList()
+                    val newIds = eventIdsNow - lastEventIds
+                    val newlyAddedEvent = freshEvents.lastOrNull()
+                    if (!eventBaselineReady) eventBaselineReady = true
+                    lastEventIds = eventIdsNow
                     c.disconnect()
-                    android.os.Handler(mainLooper).post { refresh() }
+
+                    android.os.Handler(mainLooper).post {
+                        if (scoreChanged) {
+                            score = newScore
+                            refresh()
+                            animateScoreChange()
+                            val homeScored = newParts.isNotEmpty() && oldParts.isNotEmpty() && newParts[0] > oldParts[0]
+                            val awayScored = newParts.size > 1 && oldParts.size > 1 && newParts[1] > oldParts[1]
+                            val goalLabel = when {
+                                homeScored -> "GOAL!  $home"
+                                awayScored -> "GOAL!  $away"
+                                else -> "GOAL!"
+                            }
+                            showMoment(goalLabel, Color.rgb(25, 160, 100))
+                        } else if (categoryChanged) {
+                            status = newStatus
+                            refresh()
+                            when (newCategory) {
+                                "HALF" -> showMoment("HALF-TIME", Color.rgb(45, 100, 180))
+                                "FULL" -> showMoment("FULL-TIME", Color.rgb(25, 125, 90))
+                                "LIVE" -> if (oldCategory == "PRE") showMoment("KICK-OFF!", Color.rgb(25, 125, 90))
+                            }
+                        } else {
+                            status = newStatus
+                        }
+                        if (newIds.isNotEmpty() && newlyAddedEvent != null && !scoreChanged) {
+                            showMoment(newlyAddedEvent.first, newlyAddedEvent.second)
+                        }
+                    }
                 } catch (_: Exception) { }
                 try { Thread.sleep(10000) } catch (_: Exception) { }
             }
