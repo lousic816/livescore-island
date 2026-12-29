@@ -185,12 +185,7 @@ class FloatingScoreService : Service() {
                             remove(item.id)
                         } else if (!dragging) {
                             hideCloseTarget()
-                            item.expanded = !item.expanded
-                            root.animate().cancel()
-                            root.animate().scaleX(0.92f).scaleY(0.92f).alpha(0.82f).setDuration(85L).withEndAction {
-                                render(item)
-                                root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(150L).start()
-                            }.start()
+                            animateExpansion(item)
                         } else {
                             hideCloseTarget()
                             val targetX = if (p.x + root.width / 2 < resources.displayMetrics.widthPixels / 2) dp(5)
@@ -218,6 +213,36 @@ class FloatingScoreService : Service() {
         root.alpha=0f; root.animate().alpha(1f).setDuration(220).start()
     }
 
+
+    private fun animateExpansion(item: Overlay) {
+        val root = item.view ?: return
+        val params = item.params ?: return
+        val startWidth = params.width
+        item.expanded = !item.expanded
+        root.animate().cancel()
+        root.animate().alpha(0.72f).scaleY(0.94f).setDuration(90L).withEndAction {
+            render(item)
+            val targetWidth = params.width
+            params.width = startWidth
+            try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+            ValueAnimator.ofInt(startWidth, targetWidth).apply {
+                duration = 260L
+                interpolator = android.view.animation.DecelerateInterpolator(1.7f)
+                addUpdateListener { animation ->
+                    params.width = animation.animatedValue as Int
+                    try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        params.width = targetWidth
+                        try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
+                        root.animate().alpha(1f).scaleY(1f).setDuration(180L).start()
+                    }
+                })
+                start()
+            }
+        }.start()
+    }
 
     private fun showCloseTarget() {
         if (closeTarget != null) return
@@ -294,9 +319,9 @@ class FloatingScoreService : Service() {
         }
         if (!item.expanded) {
             // Compact scoreboard: timer badge above, crests framing the score below.
-            item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply {
+            item.clockView = label(item.eventBanner?.take(13) ?: clockLabel(item), 9f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
-                background = rounded(blue, 12)
+                background = rounded(if (item.eventBanner != null) Color.rgb(28, 112, 210) else blue, 12)
                 setPadding(dp(5), dp(1), dp(5), dp(1))
             }
             root.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(16)).apply {
@@ -647,7 +672,7 @@ class FloatingScoreService : Service() {
             item.eventBanner = stages[index]
             render(item)
             root.animate().cancel()
-            val bannerView = if (item.expanded) root.getChildAt(0) else null
+            val bannerView = if (item.expanded) root.getChildAt(0) else item.clockView
             if (type.startsWith("var") && index == 0) {
                 val scan = View(this).apply { setBackgroundColor(Color.rgb(75, 175, 255)); alpha = 0.9f }
                 root.addView(scan, 1, LinearLayout.LayoutParams(dp(3), dp(32)))
