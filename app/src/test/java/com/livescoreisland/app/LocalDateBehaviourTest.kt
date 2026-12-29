@@ -1,0 +1,73 @@
+package com.livescoreisland.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+class LocalDateBehaviourTest {
+    private fun instant(value: String): Date =
+        SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }.parse(value)!!
+
+    private fun withTimeZone(id: String, block: () -> Unit) {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(id))
+            block()
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    @Test
+    fun dateStripUsesDeviceLocalDayAcrossMidnight() = withTimeZone("Africa/Blantyre") {
+        val beforeMidnight = instant("2026-12-29T21:59:59Z") // 23:59:59 CAT
+        val afterMidnight = instant("2026-12-29T22:00:00Z")  // 00:00:00 CAT
+
+        assertEquals("20261229", localDateKey(beforeMidnight))
+        assertEquals("20261230", localDateKey(afterMidnight))
+        assertEquals("Yesterday", dateStripLabel(beforeMidnight, afterMidnight))
+        assertEquals("Today", dateStripLabel(afterMidnight, afterMidnight))
+    }
+
+    @Test
+    fun dateStripRollsOverNewYearInDeviceTimeZone() = withTimeZone("Africa/Blantyre") {
+        val beforeNewYear = instant("2026-12-31T21:59:59Z") // 31 Dec, 23:59:59 CAT
+        val newYear = instant("2026-12-31T22:00:00Z")       // 1 Jan, 00:00:00 CAT
+
+        assertEquals("20261231", localDateKey(beforeNewYear))
+        assertEquals("20270101", localDateKey(newYear))
+        assertEquals("Yesterday", dateStripLabel(beforeNewYear, newYear))
+        assertEquals("Today", dateStripLabel(newYear, newYear))
+    }
+
+    @Test
+    fun changingDeviceTimeZoneChangesDisplayedCalendarDateNotUtcInstant() =
+        withTimeZone("America/Los_Angeles") {
+            val kickoffUtc = instant("2026-12-30T01:00:00Z")
+            assertEquals("20261229", localDateKey(kickoffUtc))
+        }
+
+    @Test
+    fun midnightRefreshMovesTodaySelectionButPreservesManuallySelectedDate() {
+        assertEquals(
+            "20261230",
+            selectedDateAfterDayChange("20261229", "20261229", "20261230")
+        )
+        assertEquals(
+            "20261215",
+            selectedDateAfterDayChange("20261215", "20261229", "20261230")
+        )
+    }
+
+    @Test
+    fun dateKeyParsingRoundTripsAtLocalMidnight() = withTimeZone("Africa/Blantyre") {
+        val parsed = parseLocalDateKey("20270101")!!
+        assertEquals("20270101", localDateKey(parsed))
+    }
+}
