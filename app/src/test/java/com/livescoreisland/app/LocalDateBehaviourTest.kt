@@ -80,6 +80,24 @@ class LocalDateBehaviourTest {
     }
 
     @Test
+    fun terminalEspnStatusOverridesStaleLiveClock() {
+        assertEquals("post", normalizeEspnMatchState("in", "90+16'", "STATUS_FINAL", true))
+        assertEquals("post", normalizeEspnMatchState("in", "90+16'", "STATUS_FINAL"))
+        assertEquals("post", normalizeEspnMatchState("in", "Full Time", "STATUS_IN_PROGRESS"))
+    }
+
+    @Test
+    fun providerFinishedVariantsOverrideLiveState() {
+        listOf("finished", "completed", "ended", "closed", "after_extra_time", "after_penalties", "final")
+            .forEach { status ->
+                assertEquals(status, "post", normalizeProviderMatchState(status, "90+16'"))
+            }
+        assertEquals("post", normalizeProviderMatchState("in_progress", "90+16'", true))
+        assertEquals("in", normalizeProviderMatchState("in_progress", "90+16'"))
+        assertEquals("break", normalizeProviderMatchState("halftime", "HALF-TIME"))
+    }
+
+    @Test
     fun dateKeyParsingRoundTripsAtLocalMidnight() = withTimeZone("Africa/Blantyre") {
         val parsed = parseLocalDateKey("20270101")!!
         assertEquals("20270101", localDateKey(parsed))
