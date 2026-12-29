@@ -187,6 +187,24 @@ internal fun dateStripLabel(day: Date, today: Date = Date()): String {
     }
 }
 
+internal fun normalizeEspnMatchState(rawState: String, rawDetail: String, rawName: String, completed: Boolean = false): String {
+    val state = rawState.trim().lowercase()
+    val labels = "${rawDetail.trim()} ${rawName.trim()}".lowercase()
+    return when {
+        labels.contains("half-time") || labels.contains("halftime") || labels == "ht" ||
+            state in setOf("halftime", "half_time", "break") -> "break"
+        state == "in" || labels.contains("in progress") || labels.contains("live") -> "in"
+        labels.contains("postpon") -> "postponed"
+        labels.contains("cancel") -> "cancelled"
+        labels.contains("suspend") -> "suspended"
+        labels.contains("abandon") -> "abandoned"
+        labels.contains("delay") -> "delayed"
+        completed || state == "post" || labels.contains("full time") || labels.contains("final") -> "post"
+        state == "pre" || labels.contains("scheduled") || labels.contains("not started") -> "pre"
+        else -> "unknown"
+    }
+}
+
 private fun formatKickoffForDevice(utcDate: String): String {
     if (utcDate.isBlank()) return ""
     val patterns = listOf(
@@ -274,22 +292,21 @@ private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: S
         val awayTeam = a.optJSONObject("team") ?: JSONObject()
         val statusType = competition.optJSONObject("status")?.optJSONObject("type")
             ?: event.optJSONObject("status")?.optJSONObject("type") ?: JSONObject()
-        val rawState = statusType.optString("state").lowercase()
-        val rawDetail = statusType.optString("shortDetail").ifBlank { statusType.optString("detail") }.lowercase()
-        val isHalfTime = rawDetail.contains("half-time") || rawDetail.contains("halftime") || rawDetail == "ht" ||
-            statusType.optString("name").lowercase() in setOf("status_halftime", "halftime", "half_time") ||
-            rawState in setOf("halftime", "half_time", "break")
-        val state = when {
-            isHalfTime -> "break"
-            rawState == "in" -> "in"
-            rawState == "post" -> "post"
-            else -> "pre"
-        }
+        val rawState = statusType.optString("state")
+        val rawDetail = statusType.optString("shortDetail").ifBlank { statusType.optString("detail") }
+        val rawName = statusType.optString("name")
+        val state = normalizeEspnMatchState(rawState, rawDetail, rawName, statusType.optBoolean("completed"))
         val detail = when (state) {
-            "in" -> statusType.optString("shortDetail").ifBlank { statusType.optString("detail").ifBlank { "LIVE" } }
+            "in" -> rawDetail.ifBlank { "LIVE" }
             "break" -> "HALF-TIME"
-            "post" -> statusType.optString("shortDetail").ifBlank { "FT" }
-            else -> statusType.optString("shortDetail").ifBlank { "Scheduled" }
+            "post" -> rawDetail.ifBlank { "FULL TIME" }
+            "postponed" -> "POSTPONED"
+            "cancelled" -> "CANCELLED"
+            "suspended" -> "SUSPENDED"
+            "abandoned" -> "ABANDONED"
+            "delayed" -> "DELAYED"
+            "pre" -> rawDetail.ifBlank { "SCHEDULED" }
+            else -> rawDetail.ifBlank { "STATUS UNAVAILABLE" }
         }
         result.add(
             LiveMatch(
@@ -551,6 +568,9 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             "LIVE" -> match.state == "in" || match.state == "break"
             "UPCOMING" -> match.state == "pre"
             "FINISHED" -> match.state == "post"
+            "POSTPONED" -> match.state == "postponed"
+            "CANCELLED" -> match.state == "cancelled"
+            "SUSPENDED" -> match.state == "suspended" || match.state == "abandoned"
             "PINNED" -> match.id in pinned
             else -> true
         }) && (query.isBlank() || match.home.contains(query, true) || match.away.contains(query, true) || match.league.contains(query, true))
@@ -637,7 +657,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                             Text("15 SEC", color = InkMuted, fontSize = 8.sp)
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "PINNED").forEach { option ->
+                            listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "POSTPONED", "CANCELLED", "SUSPENDED", "PINNED").forEach { option ->
                                 FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
                                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .22f), selectedLabelColor = Color.White, labelColor = InkMuted))
                             }
@@ -982,7 +1002,7 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
                 }
             }
             Column(Modifier.width(42.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (match.state == "pre") {
+                if (match.state in setOf("pre", "postponed", "cancelled", "delayed", "unknown")) {
                     Text("–", color = InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("–", color = InkMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 } else {
@@ -992,7 +1012,7 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
             }
             Column(Modifier.width(78.dp).padding(start = 5.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (match.state == "pre") match.kickoffTime.ifBlank { "SCHEDULED" } else if (match.state == "post") "FULL TIME" else match.detail.uppercase(),
+                    if (match.state == "pre") match.kickoffTime.ifBlank { "SCHEDULED" } else match.detail.uppercase(),
                     color = if (match.state == "in" || match.state == "break") Mint else InkMuted,
                     fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1
                 )
