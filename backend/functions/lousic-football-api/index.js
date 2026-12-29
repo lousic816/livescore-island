@@ -16,8 +16,9 @@ function normalize(root){
   const completed=ty.completed===true||st.completed===true||ev.status?.type?.completed===true||
    state==='post'||nm.includes('final')||nm.includes('full_time')||nm.includes('full time')||
    nm.includes('after_extra_time')||nm.includes('after_penalties')||nm==='status_final';
-  // ESPN can leave the status label at "Halftime" after play has resumed.
-  const resumedSecondHalf=state==='in'&&(period>=2||minute>45);
+  // ESPN's machine state is authoritative; its display name can remain "Halftime"
+  // after the event has moved back to the live state.
+  const resumedSecondHalf=state==='in';
   const status=completed?'finished':state==='in'?(nm.includes('half')&&!resumedSecondHalf?'halftime':'in_progress'):nm.includes('postpon')?'postponed':nm.includes('cancel')?'cancelled':nm.includes('delay')?'delayed':'not_started';
   const detail=status==='in_progress'?(clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||(status==='postponed'?'POSTPONED':'Scheduled'));
   const lg=ev.league||root.leagues?.[0]||{},code=s(lg.abbreviation||'all');
