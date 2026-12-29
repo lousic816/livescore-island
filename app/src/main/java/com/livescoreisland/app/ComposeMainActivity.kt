@@ -478,8 +478,8 @@ private suspend fun loadLiveMatches(dateKey: String): List<LiveMatch> = withCont
 
 private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withContext(Dispatchers.IO) {
     try {
-        if (!match.id.startsWith("sr:sport_event:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
-        val root = fetchLousicFeed("match", mapOf("matchId" to match.id))
+        if (!match.id.startsWith("espn:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
+        val root = fetchLousicFeed("match", mapOf("matchId" to match.id, "league" to match.leagueCode.removePrefix("espn:")))
         val data = root.optJSONObject("data") ?: JSONObject()
         val timeline = data.optJSONArray("timeline") ?: data.optJSONArray("events") ?: org.json.JSONArray()
         val events = buildList {
@@ -921,7 +921,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                         Column(Modifier.fillMaxSize().padding(16.dp)) {
                             Text("COMPETITIONS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Text("Leagues", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                            Text(if (competitionsLoading) "Loading Sportradar competitions…" else "Competitions supplied by Sportradar.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                            Text(if (competitionsLoading) "Loading ESPN competitions…" else "Competitions supplied by ESPN.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                                 (providerCompetitions.ifEmpty { competitions }).forEach { (code, name) ->
                                     Row(Modifier.fillMaxWidth().clickable {
