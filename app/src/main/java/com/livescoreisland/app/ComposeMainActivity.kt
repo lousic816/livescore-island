@@ -277,7 +277,7 @@ private fun normalizeLogoLookup(value: String): String =
 
 private const val LOGO_CDN = "https://raw.githubusercontent.com/JoseArroyave/football-logos/main/logos"
 
-private fun staticTeamLogo(name: String): String {
+private fun staticTeamLogo(name: String, context: android.content.Context? = null): String {
     val rawKey = normalizeLogoLookup(name)
     val key = rawKey.removePrefix("afc").removeSuffix("footballclub").removeSuffix("fc").removeSuffix("cf")
     val known = mapOf(
@@ -324,8 +324,9 @@ private fun staticTeamLogo(name: String): String {
         "flamengo" to "brazil/Flamengo.svg", "palmeiras" to "brazil/Palmeiras.svg",
         "bocajuniors" to "argentina/Boca_Juniors.svg", "riverplate" to "argentina/River_Plate.svg"
     )
-    val path = known[key] ?: return ""
-    return "$LOGO_CDN/$path"
+    val path = known[key]
+    if (path != null) return "$LOGO_CDN/$path"
+    return context?.let { TeamLogoCatalog.resolve(it, name) }.orEmpty()
 }
 
 private fun staticLeagueLogo(name: String): String {
@@ -478,8 +479,8 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             // and no dependency on the failing Appwrite/ESPN logo lookup.
             val logoEnriched = result.map { match ->
                 match.copy(
-                    homeLogo = match.homeLogo.ifBlank { staticTeamLogo(match.home) },
-                    awayLogo = match.awayLogo.ifBlank { staticTeamLogo(match.away) },
+                    homeLogo = match.homeLogo.ifBlank { staticTeamLogo(match.home, context) },
+                    awayLogo = match.awayLogo.ifBlank { staticTeamLogo(match.away, context) },
                     leagueLogo = match.leagueLogo.ifBlank { staticLeagueLogo(match.league) }
                 )
             }
@@ -1049,7 +1050,7 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
 private fun TeamBadge(name: String, tint: Color, size: Int = 42, logoUrl: String = "") {
     val context = LocalContext.current
     val loader = remember(context) { logoImageLoader(context) }
-    val resolvedLogo = logoUrl.ifBlank { staticTeamLogo(name) }
+    val resolvedLogo = logoUrl.ifBlank { staticTeamLogo(name, context) }
     Box(Modifier.size(size.dp).background(tint.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
         if (resolvedLogo.isNotBlank()) {
             AsyncImage(model = resolvedLogo, imageLoader = loader, contentDescription = "$name crest",
