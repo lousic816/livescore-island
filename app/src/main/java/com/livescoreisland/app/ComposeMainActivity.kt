@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import coil.ImageLoader
+import coil.decode.SvgDecoder
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -273,6 +275,52 @@ private fun fetchLousicFeed(feed: String, params: Map<String, String> = emptyMap
 private fun normalizeLogoLookup(value: String): String =
     value.lowercase().filter { it.isLetterOrDigit() }
 
+private const val LOGO_CDN = "https://raw.githubusercontent.com/JoseArroyave/football-logos/main/logos"
+
+private fun staticTeamLogo(name: String): String {
+    val key = normalizeLogoLookup(name)
+    val england = mapOf(
+        "arsenal" to "Arsenal.svg", "astonvilla" to "Aston_Villa.svg",
+        "bournemouth" to "Bournemouth.svg", "brentford" to "Brentford.svg",
+        "brighton" to "Brighton.svg", "brightonandhovealbion" to "Brighton.svg",
+        "burnley" to "Burnley.svg", "chelsea" to "Chelsea.svg",
+        "crystalpalace" to "Crystal_Palace.svg", "everton" to "Everton.svg",
+        "fulham" to "Fulham.svg", "ipswichtown" to "Ipswich.svg",
+        "leicester" to "Leicester.svg", "leicestercity" to "Leicester.svg",
+        "liverpool" to "Liverpool_FC.svg", "liverpoolfc" to "Liverpool_FC.svg",
+        "manchestercity" to "Manchester_City.svg", "mancity" to "Manchester_City.svg",
+        "manchesterunited" to "Manchester_United.svg", "manutd" to "Manchester_United.svg",
+        "newcastle" to "Newcastle_United.svg", "newcastleunited" to "Newcastle_United.svg",
+        "nottinghamforest" to "Nottingham_Forest.svg", "sunderland" to "Sunderland.svg",
+        "tottenham" to "Tottenham.svg", "tottenhamhotspur" to "Tottenham.svg",
+        "westham" to "West_Ham.svg", "westhamunited" to "West_Ham.svg",
+        "wolverhampton" to "Wolverhampton_Wanderers.svg", "wolves" to "Wolverhampton_Wanderers.svg"
+    )
+    val path = england[key] ?: return ""
+    return "$LOGO_CDN/england/$path"
+}
+
+private fun staticLeagueLogo(name: String): String {
+    val key = normalizeLogoLookup(name)
+    val file = when {
+        "championsleague" in key -> "UEFA_Champions_League.svg"
+        "europaleague" in key -> "UEFA_Europa_League.svg"
+        "conferenceleague" in key -> "UEFA_Conference_League.svg"
+        "nationsleague" in key -> "UEFA_Nations_League.svg"
+        "africacupofnations" in key -> "Africa_Cup_of_Nations_2025.svg"
+        "copaamerica" in key -> "CONMEBOL_Copa_América_2024.svg"
+        "libertadores" in key -> "Copa_Libertadores.svg"
+        "sudamericana" in key -> "Copa_Sudamericana.svg"
+        "clubworldcup" in key -> "FIFA_Club_World_Cup.svg"
+        "worldcup" in key -> "FIFA_World_Cup_2026.svg"
+        else -> return ""
+    }
+    return "$LOGO_CDN/tournaments/$file"
+}
+
+private fun logoImageLoader(context: android.content.Context): ImageLoader =
+    ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
+
 private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
     val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: return emptyList()
     val result = mutableListOf<LiveMatch>()
@@ -346,6 +394,7 @@ private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withCont
 @Composable
 private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     val context = LocalContext.current
+    val logoLoader = remember(context) { logoImageLoader(context) }
     val uiScope = rememberCoroutineScope()
     val hasOverlay = permissionGranted
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
@@ -409,10 +458,13 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                     val teams = data.optJSONObject("teams") ?: JSONObject()
                     val leagues = data.optJSONObject("competitions") ?: JSONObject()
                     val enriched = result.map { match ->
+                        val homeRemote = teams.optString(normalizeLogoLookup(match.home))
+                        val awayRemote = teams.optString(normalizeLogoLookup(match.away))
+                        val leagueRemote = leagues.optString(normalizeLogoLookup(match.league))
                         match.copy(
-                            homeLogo = match.homeLogo.ifBlank { teams.optString(normalizeLogoLookup(match.home)) },
-                            awayLogo = match.awayLogo.ifBlank { teams.optString(normalizeLogoLookup(match.away)) },
-                            leagueLogo = match.leagueLogo.ifBlank { leagues.optString(normalizeLogoLookup(match.league)) }
+                            homeLogo = match.homeLogo.ifBlank { homeRemote.ifBlank { staticTeamLogo(match.home) } },
+                            awayLogo = match.awayLogo.ifBlank { awayRemote.ifBlank { staticTeamLogo(match.away) } },
+                            leagueLogo = match.leagueLogo.ifBlank { leagueRemote.ifBlank { staticLeagueLogo(match.league) } }
                         )
                     }
                     providerCompetitionLogos = providerCompetitionLogos + enriched
@@ -633,7 +685,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                     }.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                         val leagueLogo = providerCompetitionLogos[league].orEmpty()
                                         if (leagueLogo.isNotBlank()) {
-                                            AsyncImage(model = leagueLogo, contentDescription = "$league logo",
+                                            AsyncImage(model = leagueLogo, imageLoader = logoLoader, contentDescription = "$league logo",
                                                 modifier = Modifier.size(22.dp), contentScale = ContentScale.Fit)
                                         } else {
                                             Box(Modifier.size(3.dp, 15.dp).background(Electric, RoundedCornerShape(4.dp)))
@@ -795,7 +847,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                     }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         val logo = providerCompetitionLogos[name].orEmpty()
                                         if (logo.isNotBlank()) {
-                                            AsyncImage(model = logo, contentDescription = "$name logo",
+                                            AsyncImage(model = logo, imageLoader = logoLoader, contentDescription = "$name logo",
                                                 modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
                                         } else {
                                             Box(Modifier.size(32.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) { Text("◈", color = Electric) }
@@ -985,9 +1037,12 @@ private fun MatchCard(match: LiveMatch, isPinned: Boolean, goal: Boolean, scale:
 
 @Composable
 private fun TeamBadge(name: String, tint: Color, size: Int = 42, logoUrl: String = "") {
+    val context = LocalContext.current
+    val loader = remember(context) { logoImageLoader(context) }
+    val resolvedLogo = logoUrl.ifBlank { staticTeamLogo(name) }
     Box(Modifier.size(size.dp).background(tint.copy(alpha = .13f), CircleShape), contentAlignment = Alignment.Center) {
-        if (logoUrl.isNotBlank()) {
-            AsyncImage(model = logoUrl, contentDescription = "$name crest",
+        if (resolvedLogo.isNotBlank()) {
+            AsyncImage(model = resolvedLogo, imageLoader = loader, contentDescription = "$name crest",
                 modifier = Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)
         } else {
             Text(name.take(1).uppercase(), color = tint, fontWeight = FontWeight.Black, fontSize = (size / 2.5).sp)
