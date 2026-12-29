@@ -437,57 +437,19 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
         calendarDayLoading = true
         calendarDayError = null
         calendarDayMatches = emptyList()
-        val result = withContext(Dispatchers.IO) {
-            val executor = Executors.newFixedThreadPool(8)
-            try {
-                val requests = competitions.map { (code, name) ->
-                    executor.submit<Pair<Boolean, List<LiveMatch>>> {
-                        try {
-                            val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$dateKey&limit=100"
-                            true to parseEspnMatches(fetchEspnJson(url), code, name)
-                        } catch (_: Exception) { false to emptyList() }
-                    }
-                }
-                val outcomes = requests.map { future ->
-                    try { future.get(15, TimeUnit.SECONDS) } catch (_: Exception) { false to emptyList() }
-                }
-                Triple(outcomes.count { it.first }, outcomes.count { !it.first }, outcomes.flatMap { it.second }.distinctBy { it.id }
-                    .sortedWith(compareBy<LiveMatch>({ it.league }, { it.kickoffTime })))
-            } finally { executor.shutdownNow() }
+        try {
+            calendarDayMatches = loadLiveMatches(dateKey)
+        } catch (_: Exception) {
+            calendarDayError = "Football fixtures could not be loaded. Check your connection and retry."
         }
-        calendarDayMatches = result.third
-        if (result.first == 0 && result.second > 0) calendarDayError = "Football fixtures could not be loaded. Check your connection and retry."
         calendarDayLoading = false
     }
 
     suspend fun loadMonthMarkers(month: Calendar) {
-        calendarLoading = true
-        val start = (month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
-        val end = (start.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH)) }
-        val range = localDateKey(start.time) + "-" + localDateKey(end.time)
-        calendarMatchDates = withContext(Dispatchers.IO) {
-            val executor = Executors.newFixedThreadPool(8)
-            try {
-                competitions.map { (code, _) ->
-                    executor.submit<Set<String>> {
-                        try {
-                            val root = fetchEspnJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$range&limit=500")
-                            val events = root.optJSONArray("events") ?: return@submit emptySet<String>()
-                            buildSet {
-                                for (i in 0 until events.length()) {
-                                    val raw = events.optJSONObject(i)?.optString("date").orEmpty()
-                                    val parsed = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX", "yyyy-MM-dd'T'HH:mmX").firstNotNullOfOrNull { pattern ->
-                                        try { SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC"); isLenient = false }.parse(raw) } catch (_: Exception) { null }
-                                    }
-                                    if (parsed != null) add(localDateKey(parsed))
-                                }
-                            }
-                        } catch (_: Exception) { emptySet<String>() }
-                    }
-                }.flatMap { try { it.get(18, TimeUnit.SECONDS) } catch (_: Exception) { emptySet() } }.toSet()
-            } finally { executor.shutdownNow() }
-        }
+        // The current backend exposes daily feeds, not a month-range endpoint.
+        // Avoid dozens of upstream calls just to draw calendar markers.
         calendarLoading = false
+        calendarMatchDates = emptySet()
     }
 
     val visible = matches.filter { match ->
