@@ -271,7 +271,6 @@ class FloatingScoreService : Service() {
         // Clear any residual transform if an event animation was interrupted.
         root.translationX = 0f
         root.translationY = 0f
-        }
         val live = item.state == "in"
         item.eventBanner?.let { event ->
             val banner = label(event.uppercase(), 15f, Color.WHITE, true).apply {
