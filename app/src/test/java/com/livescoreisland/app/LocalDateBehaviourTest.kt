@@ -66,6 +66,20 @@ class LocalDateBehaviourTest {
     }
 
     @Test
+    fun allKnownEspnMatchStatesRemainDistinct() {
+        assertEquals("pre", normalizeEspnMatchState("pre", "Scheduled", "STATUS_SCHEDULED"))
+        assertEquals("in", normalizeEspnMatchState("in", "1st Half", "STATUS_IN_PROGRESS"))
+        assertEquals("break", normalizeEspnMatchState("in", "Half-Time", "STATUS_HALFTIME"))
+        assertEquals("post", normalizeEspnMatchState("post", "FT", "STATUS_FINAL", true))
+        assertEquals("postponed", normalizeEspnMatchState("pre", "Postponed", "STATUS_POSTPONED"))
+        assertEquals("cancelled", normalizeEspnMatchState("pre", "Cancelled", "STATUS_CANCELED"))
+        assertEquals("suspended", normalizeEspnMatchState("in", "Suspended", "STATUS_SUSPENDED"))
+        assertEquals("abandoned", normalizeEspnMatchState("post", "Abandoned", "STATUS_ABANDONED"))
+        assertEquals("delayed", normalizeEspnMatchState("pre", "Delayed", "STATUS_DELAYED"))
+        assertEquals("unknown", normalizeEspnMatchState("", "", ""))
+    }
+
+    @Test
     fun dateKeyParsingRoundTripsAtLocalMidnight() = withTimeZone("Africa/Blantyre") {
         val parsed = parseLocalDateKey("20270101")!!
         assertEquals("20270101", localDateKey(parsed))
