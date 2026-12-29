@@ -329,22 +329,61 @@ private fun staticTeamLogo(name: String, context: android.content.Context? = nul
     return context?.let { TeamLogoCatalog.resolve(it, name) }.orEmpty()
 }
 
-private fun staticLeagueLogo(name: String): String {
+private fun staticLeagueLogo(name: String, competitionCode: String = ""): String {
     val key = normalizeLogoLookup(name)
-    val file = when {
+    val code = competitionCode.lowercase()
+    val tournament = when {
+        "championsleague" in key && ("afc" in key || code.startsWith("afc.")) -> "AFC_Champions_League_Elite.svg"
+        "championsleague" in key && ("caf" in key || code.startsWith("caf.")) -> "CAF_Champions_League.svg"
         "championsleague" in key -> "UEFA_Champions_League.svg"
         "europaleague" in key -> "UEFA_Europa_League.svg"
         "conferenceleague" in key -> "UEFA_Conference_League.svg"
+        "nationsleague" in key && ("concacaf" in key || code.startsWith("concacaf.")) -> "CONCACAF_Nations_League.svg"
         "nationsleague" in key -> "UEFA_Nations_League.svg"
-        "africacupofnations" in key -> "Africa_Cup_of_Nations_2025.svg"
+        "africacupofnations" in key || code == "caf.africa.cup" -> "Africa_Cup_of_Nations_2025.svg"
         "copaamerica" in key -> "CONMEBOL_Copa_América_2024.svg"
         "libertadores" in key -> "Copa_Libertadores.svg"
         "sudamericana" in key -> "Copa_Sudamericana.svg"
         "clubworldcup" in key -> "FIFA_Club_World_Cup.svg"
         "worldcup" in key -> "FIFA_World_Cup_2026.svg"
-        else -> return ""
+        "asian cup" in name.lowercase() || "asiancup" in key -> "AFC_Asian_Cup.svg"
+        "goldcup" in key -> "CONCACAF_Gold_Cup.svg"
+        "euro" in key && "women" !in key -> "UEFA_Euro_2024.svg"
+        else -> null
     }
-    return "$LOGO_CDN/tournaments/$file"
+    if (tournament != null) return "$LOGO_CDN/tournaments/$tournament"
+
+    val domestic = when {
+        code == "eng.1" || "premierleague" in key && "scottish" !in key -> "england/English_Premier_League.svg"
+        code == "eng.2" || "championship" in key -> "england/English_Football_League.svg"
+        code == "eng.3" || "leagueone" in key -> "england/EFL_League_One.svg"
+        code == "eng.4" || "leaguetwo" in key -> "england/EFL_League_Two.svg"
+        code == "esp.1" || "laliga" in key -> "spain/La_Liga.svg"
+        code == "esp.2" || "segunda" in key -> "spain/La_Liga_2.svg"
+        code == "esp.3" || "tercera" in key -> "spain/Tercera_Federación.svg"
+        code == "ita.1" || "seriea" in key -> "italy/Serie_A.svg"
+        code == "ita.2" || "serieb" in key -> "italy/Serie_B.svg"
+        code == "ita.3" || "seriec" in key -> "italy/Serie_C.svg"
+        code == "ger.1" || "bundesliga" in key && "2" !in key -> "germany/Bundesliga.svg"
+        code == "ger.2" || "2bundesliga" in key -> "germany/2._Bundesliga.svg"
+        code == "fra.1" || "ligue1" in key -> "france/Ligue_1.svg"
+        code == "fra.2" || "ligue2" in key -> "france/Ligue_2.svg"
+        code == "ned.1" || "eredivisie" in key -> "netherlands/Eredivisie.svg"
+        code == "por.1" || "primeira" in key -> "portugal/Primeira_Liga.svg"
+        code == "sco.1" || "scottishpremiership" in key -> "scotland/Scottish_Premiership.svg"
+        code == "tur.1" || "superlig" in key -> "turkey/Super_Lig.svg"
+        code == "aus.1" || "aleague" in key -> "australia/A-League.svg"
+        code == "jpn.1" || "j1league" in key -> "japan/J1_League.svg"
+        code == "jpn.2" || "j2league" in key -> "japan/J2_League.svg"
+        code == "bra.1" || "brasileirao" in key || "seriea" in key && "brazil" in key -> "brazil/Brazilian_Serie_A.svg"
+        code == "bra.2" || "serieb" in key && "brazil" in key -> "brazil/Brazilian_Serie_B.svg"
+        code == "arg.1" || "argentinaprimer" in key -> "argentina/Argentina_Primera_Division.svg"
+        code == "usa.1" || key == "mls" -> "usa/MLS_-_Major_League_Soccer.svg"
+        code == "rsa.1" || "southafricanpremier" in key -> "south-africa/Premier_Soccer_League.svg"
+        code == "sa.1" || "saudiproleague" in key -> "saudi-arabia/Saudi_Professional_League.svg"
+        else -> null
+    }
+    return domestic?.let { "$LOGO_CDN/$it" }.orEmpty()
 }
 
 private fun logoImageLoader(context: android.content.Context): ImageLoader =
@@ -506,7 +545,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
 
     LaunchedEffect(Unit) {
         competitionsLoading = true
-        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); val logo = row.optString("logo").ifBlank { row.optString("logo_url").ifBlank { row.optString("icon").ifBlank { staticLeagueLogo(name) } } }; if (id.isNotBlank() && name.isNotBlank()) { if (logo.startsWith("https://") || logo.startsWith("http://")) providerCompetitionLogos = providerCompetitionLogos + (name to logo); id to name } else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
+        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); val logo = row.optString("logo").ifBlank { row.optString("logo_url").ifBlank { row.optString("icon").ifBlank { staticLeagueLogo(name, id) } } }; if (id.isNotBlank() && name.isNotBlank()) { if (logo.startsWith("https://") || logo.startsWith("http://")) providerCompetitionLogos = providerCompetitionLogos + (name to logo); id to name } else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
         competitionsLoading = false
         while (true) {
             refresh()
@@ -571,8 +610,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             "SUSPENDED" -> match.state == "suspended" || match.state == "abandoned"
             "DELAYED" -> match.state == "delayed"
             "OTHER" -> match.state == "unknown"
-            "HOT" -> (match.state == "in" || match.state == "break") ||
-                (match.state == "pre" && kickoffEpoch(match.kickoffUtc) in System.currentTimeMillis()..(System.currentTimeMillis() + 2 * 60 * 60 * 1000L))
+            "HOT" -> match.state in setOf("in", "break", "pre", "post")
             "PINNED" -> match.id in pinned
             else -> true
         }) && (query.isBlank() || match.home.contains(query, true) || match.away.contains(query, true) || match.league.contains(query, true))
@@ -694,7 +732,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                     Row(Modifier.fillMaxWidth().clickable {
                                         collapsedLeagues = if (league in collapsedLeagues) collapsedLeagues - league else collapsedLeagues + league
                                     }.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        val leagueLogo = providerCompetitionLogos[league].orEmpty()
+                                        val leagueLogo = providerCompetitionLogos[league].orEmpty().ifBlank { staticLeagueLogo(league) }
                                         if (leagueLogo.isNotBlank()) {
                                             AsyncImage(model = leagueLogo, imageLoader = logoLoader, contentDescription = "$league logo",
                                                 modifier = Modifier.size(22.dp), contentScale = ContentScale.Fit)
@@ -856,7 +894,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                         filter = "ALL"
                                         query = name
                                     }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        val logo = providerCompetitionLogos[name].orEmpty()
+                                        val logo = providerCompetitionLogos[name].orEmpty().ifBlank { staticLeagueLogo(name, code) }
                                         if (logo.isNotBlank()) {
                                             AsyncImage(model = logo, imageLoader = logoLoader, contentDescription = "$name logo",
                                                 modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
