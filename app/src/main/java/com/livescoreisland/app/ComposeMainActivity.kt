@@ -278,7 +278,8 @@ private fun normalizeLogoLookup(value: String): String =
 private const val LOGO_CDN = "https://raw.githubusercontent.com/JoseArroyave/football-logos/main/logos"
 
 private fun staticTeamLogo(name: String): String {
-    val key = normalizeLogoLookup(name)
+    val rawKey = normalizeLogoLookup(name)
+    val key = rawKey.removePrefix("afc").removeSuffix("footballclub").removeSuffix("fc").removeSuffix("cf")
     val known = mapOf(
         // England
         "arsenal" to "england/Arsenal.svg", "astonvilla" to "england/Aston_Villa.svg",
