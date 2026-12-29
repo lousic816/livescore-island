@@ -704,174 +704,110 @@ class FloatingScoreService : Service() {
         val version = ++item.pollVersion
         thread(name = "score-${item.id}") {
             while (overlays[item.id] === item && item.pollVersion == version) {
-                var newHome: String? = null
-                var newAway: String? = null
-                var newDetail: String? = null
-                var newState: String? = null
-                var newPeriod: Int? = null
-                var detectedEvent: Pair<String, String>? = null
-                var detectedTeam: String? = null
-                var detectedStatusEvent: String? = null
-                var conn: HttpURLConnection? = null
                 try {
                     val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     val query = "feed=daily&date=" + java.net.URLEncoder.encode(date, "UTF-8")
                     val execution = JSONObject()
-                        .put("body", "")
-                        .put("async", false)
-                        .put("path", "/?$query")
-                        .put("method", "GET")
-                        .put("headers", JSONObject().put("content-type", "application/json"))
-                    conn = URL("https://cloud.appwrite.io/v1/functions/lousic-live-scores/executions").openConnection() as HttpURLConnection
-                    conn.requestMethod = "POST"
-                    conn.connectTimeout = 7000
-                    conn.readTimeout = 16000
-                    conn.doOutput = true
-                    conn.setRequestProperty("Accept", "application/json")
-                    conn.setRequestProperty("Content-Type", "application/json")
-                    conn.setRequestProperty("X-Appwrite-Project", "6b327cb4003d4b559d21")
-                    conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(execution.toString()) }
-                    val httpStatus = conn.responseCode
-                    val envelopeText = (if (httpStatus in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                    if (httpStatus !in 200..299) throw IllegalStateException("Football backend HTTP $httpStatus")
-                    val envelope = JSONObject(envelopeText)
-                    val providerStatus = envelope.optInt("responseStatusCode", 200)
-                    val providerBody = envelope.optString("responseBody")
-                    if (providerStatus !in 200..299 || providerBody.isBlank()) {
-                        throw IllegalStateException("Football feed unavailable (HTTP $providerStatus)")
-                    }
-                    val root = JSONObject(providerBody)
-                    val summaries = root.optJSONObject("data")?.optJSONArray("summaries")
-                        ?: org.json.JSONArray()
-                    var matched: JSONObject? = null
+                        .put("body", "").put("async", false).put("path", "/?$query")
+                        .put("method", "GET").put("headers", JSONObject().put("content-type", "application/json"))
+                    val conn = URL("https://cloud.appwrite.io/v1/functions/lousic-live-scores/executions").openConnection() as HttpURLConnection
+                    val root = try {
+                        conn.requestMethod = "POST"
+                        conn.connectTimeout = 7000
+                        conn.readTimeout = 16000
+                        conn.doOutput = true
+                        conn.setRequestProperty("Accept", "application/json")
+                        conn.setRequestProperty("Content-Type", "application/json")
+                        conn.setRequestProperty("X-Appwrite-Project", "6b327cb4003d4b559d21")
+                        conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(execution.toString()) }
+                        val httpStatus = conn.responseCode
+                        val envelopeText = (if (httpStatus in 200..299) conn.inputStream else conn.errorStream)
+                            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        if (httpStatus !in 200..299) throw IllegalStateException("ESPN service HTTP $httpStatus")
+                        val envelope = JSONObject(envelopeText)
+                        val providerStatus = envelope.optInt("responseStatusCode", 200)
+                        val providerBody = envelope.optString("responseBody")
+                        if (providerStatus !in 200..299 || providerBody.isBlank()) throw IllegalStateException("ESPN feed unavailable")
+                        JSONObject(providerBody)
+                    } finally { conn.disconnect() }
+
+                    val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: org.json.JSONArray()
+                    var match: JSONObject? = null
                     for (index in 0 until summaries.length()) {
                         val candidate = summaries.optJSONObject(index) ?: continue
                         if (candidate.optJSONObject("sport_event")?.optString("id") == item.id) {
-                            matched = candidate
+                            match = candidate
                             break
                         }
                     }
-                    val summary = matched
+                    val summary = match
                     if (summary != null) {
-                        val event = summary.optJSONObject("sport_event")
-                        val competitors = event?.optJSONArray("competitors")
                         val status = summary.optJSONObject("sport_event_status") ?: JSONObject()
+                        val rawState = status.optString("status", status.optString("match_status", "unknown"))
+                        val providerDetail = status.optString("detail")
+                        val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
+                        val canonicalState = normalizeProviderMatchState(rawState, providerDetail, completed)
+                        val canonicalDetail = when {
+                            canonicalState == "in" && (providerDetail.contains("half", true) || providerDetail.equals("HT", true)) ->
+                                status.optJSONObject("clock")?.optString("played").orEmpty().ifBlank { "LIVE" }
+                            canonicalState == "in" -> providerDetail.ifBlank { status.optJSONObject("clock")?.optString("played").orEmpty().ifBlank { "LIVE" } }
+                            canonicalState == "break" -> "HALF-TIME"
+                            canonicalState == "post" -> "FT"
+                            canonicalState == "postponed" -> "POSTPONED"
+                            canonicalState == "cancelled" -> "CANCELLED"
+                            else -> providerDetail.ifBlank { "SCHEDULED" }
+                        }
+                        val competitors = summary.optJSONObject("sport_event")?.optJSONArray("competitors")
+                        var homeScore = item.homeScore
+                        var awayScore = item.awayScore
                         if (competitors != null) {
                             for (index in 0 until competitors.length()) {
                                 val team = competitors.optJSONObject(index) ?: continue
                                 when (team.optString("qualifier")) {
-                                    "home" -> newHome = status.optInt("home_score", item.homeScore.toIntOrNull() ?: 0).toString()
-                                    "away" -> newAway = status.optInt("away_score", item.awayScore.toIntOrNull() ?: 0).toString()
+                                    "home" -> homeScore = status.optInt("home_score", homeScore.toIntOrNull() ?: 0).toString()
+                                    "away" -> awayScore = status.optInt("away_score", awayScore.toIntOrNull() ?: 0).toString()
                                 }
                             }
                         }
-                        val rawStatus = status.optString("status", status.optString("match_status", "")).lowercase()
-                        val providerDetail = status.optString("detail")
-                        val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
-                        newState = normalizeProviderMatchState(rawStatus, providerDetail, completed)
-                            .takeIf { it != "unknown" }
-                        newDetail = when {
-                            newState in setOf("in", "live", "in_progress") &&
-                                (providerDetail.contains("half-time", true) || providerDetail.contains("halftime", true) || providerDetail.equals("HT", true)) -> "LIVE"
-                            newState == "post" && !(providerDetail.contains("full", true) ||
-                                providerDetail.equals("FT", true) || providerDetail.contains("final", true) ||
-                                providerDetail.contains("extra time", true) || providerDetail.contains("penalt", true)) -> "FULL TIME"
-                            providerDetail.isNotBlank() -> providerDetail
-                            newState == "in" -> "LIVE"
-                            newState == "break" -> "HALF-TIME"
-                            newState == "post" -> "FT"
-                            newState == "postponed" -> "POSTPONED"
-                            newState == "cancelled" -> "CANCELLED"
-                            else -> null
-                        }
-                        newPeriod = status.optInt("period", 0).takeIf { it > 0 }
-                    }                } catch (_: Exception) {
-                } finally {
-                    conn?.disconnect()
-                }
-
-                if (newDetail != null || newState != null || newPeriod != null || newHome != null || newAway != null || detectedEvent != null) {
-                    handler.post {
-                        if (overlays[item.id] === item && item.pollVersion == version) {
-                            val oldScore = item.homeScore + "-" + item.awayScore
-                            val previousDetail = item.detail.lowercase()
-                            val previousState = item.state
-                            val incomingDetail = newDetail?.lowercase().orEmpty()
-                            val wasHalf = previousState == "break" || previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
-                            val liveState = newState?.lowercase() in setOf("in", "live", "in_progress")
-                            val incomingMinute = parseMinute(newDetail.orEmpty())
-                            val incomingIsHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
-                                newState?.lowercase() in setOf("halftime", "half_time", "break")
-                            val isHalf = !liveState && incomingIsHalf
-                            val isSecondHalf = wasHalf && !isHalf &&
-                                (liveState || newPeriod?.let { it >= 2 } == true ||
-                                 incomingDetail.contains("2nd") || incomingDetail.contains("second half") || incomingMinute > 45)
-                            // Once ESPN has confirmed period two / resumed play, a cached HT response
-                            // must not roll the overlay back into the break.
-                            if (newPeriod?.let { it >= 2 } == true || isSecondHalf ||
-                                (liveState && (wasHalf || incomingMinute > 45))) {
-                                item.secondHalfStarted = true
-                            }
-                            if (!item.statusBaselineLoaded) {
-                                item.statusBaselineLoaded = true
-                            } else if (incomingDetail.isNotBlank() || newState != null) {
-                                val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
-                                val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" ||
-                                    newState?.lowercase() in setOf("post", "final", "completed")
-                                if (isHalf && !wasHalf && !item.secondHalfStarted) detectedStatusEvent = "halftime"
-                                else if (isSecondHalf) detectedStatusEvent = "secondhalf"
-                                else if (isFull && !wasFull) detectedStatusEvent = "fulltime"
-                            }
-                            item.homeScore = newHome ?: item.homeScore
-                            item.awayScore = newAway ?: item.awayScore
-                            item.clockPeriod = newPeriod ?: item.clockPeriod
-                            val staleHalfAfterRestart = item.secondHalfStarted && incomingIsHalf
-                            if (newDetail != null && !staleHalfAfterRestart) item.detail = newDetail
-                            item.state = when {
-                                detectedStatusEvent == "halftime" -> "break"
-                                detectedStatusEvent == "secondhalf" -> "in"
-                                // A live ESPN state outranks a stale "HALF-TIME" display label.
-                                liveState -> "in"
-                                staleHalfAfterRestart -> "in"
-                                incomingIsHalf -> "break"
-                                else -> newState ?: stateFrom(item.detail, item.state)
-                            }
-                            val minute = parseMinute(item.detail)
-                            if (minute > item.clockBaseMinute) {
-                                item.clockBaseMinute = minute
-                                item.clockStartedAt = SystemClock.elapsedRealtime()
-                            }
-                            render(item)
-                            val oldHome = oldScore.substringBefore("-").toIntOrNull() ?: 0
-                            val oldAway = oldScore.substringAfter("-", "").toIntOrNull() ?: 0
-                            val homeNow = item.homeScore.toIntOrNull() ?: oldHome
-                            val awayNow = item.awayScore.toIntOrNull() ?: oldAway
-                            val scoreIncreased = homeNow + awayNow > oldHome + oldAway
-                            if (scoreIncreased) {
-                                item.eventTeam = if (homeNow > oldHome) "home" else "away"
-                                playEventSequence(item, "goal", detectedEvent?.second ?: "SCORER UNAVAILABLE")
-                            } else if (detectedEvent != null) {
-                                val team = detectedTeam.orEmpty()
-                                item.eventTeam = if (team.equals(item.away, true)) "away" else "home"
-                                playEventSequence(item, detectedEvent!!.first, detectedEvent!!.second)
-                            } else if (detectedStatusEvent != null) {
-                                val message = when (detectedStatusEvent) {
-                                    "halftime" -> "MATCH BREAK"
-                                    "secondhalf" -> "PLAY RESUMES"
-                                    else -> "MATCH COMPLETE"
+                        if (canonicalState != "unknown") {
+                            handler.post {
+                                if (overlays[item.id] !== item || item.pollVersion != version) return@post
+                                val previousState = item.state
+                                val oldScore = item.homeScore + "-" + item.awayScore
+                                item.homeScore = homeScore
+                                item.awayScore = awayScore
+                                item.state = canonicalState
+                                item.detail = canonicalDetail
+                                item.clockPeriod = status.optInt("period", item.clockPeriod)
+                                val minute = parseMinute(canonicalDetail)
+                                if (minute > item.clockBaseMinute) {
+                                    item.clockBaseMinute = minute
+                                    item.clockStartedAt = SystemClock.elapsedRealtime()
                                 }
-                                playEventSequence(item, detectedStatusEvent!!, message)
-                            } else if (oldScore != item.homeScore + "-" + item.awayScore) {
-                                playEventSequence(item, "var_overturned", "SCORE CORRECTED • " + item.detail)
+                                render(item)
+                                val newScore = item.homeScore + "-" + item.awayScore
+                                if (newScore != oldScore) {
+                                    playEventSequence(item, "goal", "SCORE UPDATE • ${canonicalDetail}")
+                                } else if (previousState != canonicalState) {
+                                    val event = when (canonicalState) {
+                                        "break" -> "halftime"
+                                        "in" -> if (previousState == "break") "secondhalf" else "kickoff"
+                                        "post" -> "fulltime"
+                                        else -> null
+                                    }
+                                    if (event != null) playEventSequence(item, event, canonicalDetail)
+                                }
                             }
                         }
                     }
+                } catch (_: Exception) {
+                    // Keep the last confirmed ESPN state; never manufacture a status on network failure.
                 }
                 try { Thread.sleep(7000) } catch (_: InterruptedException) { break }
             }
         }
     }
+
     override fun onDestroy() {
         handler.removeCallbacks(clockTicker)
         hideCloseTarget()
