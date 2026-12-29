@@ -158,10 +158,10 @@ class ComposeMainActivity : ComponentActivity() {
     }
 }
 
-private fun localDateKey(date: Date = Date()): String =
+internal fun localDateKey(date: Date = Date()): String =
     SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getDefault() }.format(date)
 
-private fun parseLocalDateKey(key: String): Date? =
+internal fun parseLocalDateKey(key: String): Date? =
     try {
         SimpleDateFormat("yyyyMMdd", Locale.US).apply {
             timeZone = TimeZone.getDefault()
@@ -169,8 +169,18 @@ private fun parseLocalDateKey(key: String): Date? =
         }.parse(key)
     } catch (_: Exception) { null }
 
-private fun formatLocalDate(date: Date, pattern: String): String =
+internal fun formatLocalDate(date: Date, pattern: String): String =
     SimpleDateFormat(pattern, Locale.getDefault()).apply { timeZone = TimeZone.getDefault() }.format(date)
+internal fun dateStripLabel(day: Date, today: Date = Date()): String {
+    val tomorrow = Calendar.getInstance().apply { time = today; add(Calendar.DAY_OF_YEAR, 1) }
+    val yesterday = Calendar.getInstance().apply { time = today; add(Calendar.DAY_OF_YEAR, -1) }
+    return when (localDateKey(day)) {
+        localDateKey(today) -> "Today"
+        localDateKey(tomorrow.time) -> "Tomorrow"
+        localDateKey(yesterday.time) -> "Yesterday"
+        else -> formatLocalDate(day, "EEE d")
+    }
+}
 
 private fun formatKickoffForDevice(utcDate: String): String {
     if (utcDate.isBlank()) return ""
@@ -597,14 +607,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                 val base = parseLocalDateKey(selectedDateKey) ?: Date()
                                 val day = Calendar.getInstance().apply { time = base; add(Calendar.DAY_OF_YEAR, offset) }
                                 val key = localDateKey(day.time)
-                                val tomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
-                                val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-                                val label = when (key) {
-                                    deviceTodayKey -> "Today"
-                                    localDateKey(tomorrow.time) -> "Tomorrow"
-                                    localDateKey(yesterday.time) -> "Yesterday"
-                                    else -> formatLocalDate(day.time, "EEE d")
-                                }
+                                val label = dateStripLabel(day.time)
                                 Surface(
                                     modifier = Modifier.weight(1f).clickable { selectedDateKey = key },
                                     color = if (key == selectedDateKey) Electric.copy(alpha = .22f) else Panel,
