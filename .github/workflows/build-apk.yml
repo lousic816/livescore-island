@@ -1,7 +1,7 @@
 name: Build Lousic Soccer APK
 on:
   push:
-    branches: [ main, sportradar-appwrite-integration ]
+    branches: [ main, sportradar-appwrite-integration, espn-clean-rebuild ]
   workflow_dispatch:
 permissions:
   contents: read

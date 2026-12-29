@@ -479,15 +479,9 @@ private fun parseEspnMatches(root: JSONObject): List<LiveMatch> {
         val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
         val normalizedState = normalizeProviderMatchState(raw, providerDetail, completed)
         val startTime = event.optString("start_time")
-        val kickoffMillis = kickoffEpoch(startTime)
-        val period = status.optInt("period", 0)
-        // ESPN period two is stronger evidence than a stale cached HALF-TIME label.
-        val periodAdjustedState = if (normalizedState == "break" && period >= 2) "in" else normalizedState
-        // A stale ESPN HALF-TIME/LIVE label must never make a future fixture look underway.
-        // ESPN's scheduled kickoff is the guardrail when a previous status is cached upstream.
-        val state = if (periodAdjustedState in setOf("in", "break") &&
-            kickoffMillis != Long.MAX_VALUE && kickoffMillis > System.currentTimeMillis() + 90_000L
-        ) "pre" else periodAdjustedState
+        // The backend has already normalized ESPN's machine state and period.
+        // Do not independently reinterpret or override it in the Android client.
+        val state = normalizedState
         // Never leave a finished match displaying an old 90+N clock or stale half-time text.
         val detail = if (state == "in" &&
             (providerDetail.contains("half-time", true) || providerDetail.contains("halftime", true) || providerDetail.equals("HT", true))) {
