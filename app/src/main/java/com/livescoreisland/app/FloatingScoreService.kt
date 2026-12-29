@@ -250,7 +250,10 @@ class FloatingScoreService : Service() {
     private fun render(item: Overlay) {
         val root = item.view ?: return
         root.removeAllViews()
-        val desiredWidth = if (item.expanded) 276 else 164
+        val desiredWidth = if (item.expanded) 276 else 132
+        // Keep the compact scoreboard tight; expanded layout keeps its existing spacing.
+        if (item.expanded) root.setPadding(dp(7), dp(6), dp(7), dp(6))
+        else root.setPadding(dp(5), dp(3), dp(5), dp(3))
         item.params?.let { params ->
             val newWidthPx = dp(desiredWidth)
             if (params.width != newWidthPx) {
@@ -288,12 +291,27 @@ class FloatingScoreService : Service() {
             root.addView(banner)
         }
         if (!item.expanded) {
-            val compact = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(1), dp(2), dp(1)) }
-            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(23), dp(23)))
-            compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(dp(3), 0, dp(3), 0) }, LinearLayout.LayoutParams(0, dp(22), 1f))
+            // Compact scoreboard: timer badge above, crests framing the score below.
+            item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(blue, 12)
+                setPadding(dp(5), dp(1), dp(5), dp(1))
+            }
+            root.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(16)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(2)
+            })
+            val compact = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), 0, dp(2), 0)
+            }
+            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
+            compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(5), 0, dp(5), 0)
+            }, LinearLayout.LayoutParams(0, dp(22), 1f))
             compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
-            item.clockView = label(clockLabel(item), 9f, Color.WHITE, true).apply { gravity = Gravity.CENTER; background = rounded(blue, 12); setPadding(dp(4), dp(2), dp(4), dp(2)) }
-            compact.addView(item.clockView, LinearLayout.LayoutParams(-2, dp(18)).apply { leftMargin = dp(3) })
             root.addView(compact)
         } else {
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
