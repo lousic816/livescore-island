@@ -477,7 +477,14 @@ private fun parseEspnMatches(root: JSONObject): List<LiveMatch> {
         val raw = status.optString("status", status.optString("match_status", "not_started")).lowercase()
         val providerDetail = status.optString("detail")
         val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
-        val state = normalizeProviderMatchState(raw, providerDetail, completed)
+        val normalizedState = normalizeProviderMatchState(raw, providerDetail, completed)
+        val startTime = event.optString("start_time")
+        val kickoffMillis = kickoffEpoch(startTime)
+        // A stale ESPN HALF-TIME/LIVE label must never make a future fixture look underway.
+        // ESPN's scheduled kickoff is the guardrail when a previous status is cached upstream.
+        val state = if (normalizedState in setOf("in", "break") &&
+            kickoffMillis != Long.MAX_VALUE && kickoffMillis > System.currentTimeMillis() + 90_000L
+        ) "pre" else normalizedState
         // Never leave a finished match displaying an old 90+N clock.
         val detail = if (state == "post") {
             if (providerDetail.contains("full", true) || providerDetail.equals("FT", true) ||
@@ -494,7 +501,6 @@ private fun parseEspnMatches(root: JSONObject): List<LiveMatch> {
         if (!id.startsWith("espn:")) continue
         val competitionId = competition.optString("id").removePrefix("espn:").ifBlank { "all" }
         val competitionLogo = competition.optString("logo").ifBlank { competition.optString("logo_url") }
-        val startTime = event.optString("start_time")
         val links = emptyList<EspnLink>()
         result.add(LiveMatch(
             id, competitionId, competition.optString("name").ifBlank { "FOOTBALL" }, competitionLogo,
