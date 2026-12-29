@@ -205,6 +205,17 @@ internal fun normalizeEspnMatchState(rawState: String, rawDetail: String, rawNam
     }
 }
 
+private fun kickoffEpoch(utcDate: String): Long {
+    if (utcDate.isBlank()) return Long.MAX_VALUE
+    return try { java.time.Instant.parse(utcDate).toEpochMilli() }
+    catch (_: Exception) {
+        try {
+            val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssX", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            parser.parse(utcDate)?.time ?: Long.MAX_VALUE
+        } catch (_: Exception) { Long.MAX_VALUE }
+    }
+}
+
 private fun formatKickoffForDevice(utcDate: String): String {
     if (utcDate.isBlank()) return ""
     val patterns = listOf(
@@ -299,7 +310,9 @@ private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
         ))
     }
     return result.distinctBy { it.id }.sortedWith(compareBy<LiveMatch>(
-        { when (it.state) { "in", "break" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.kickoffTime }
+        { when (it.state) { "in", "break" -> 0; "pre" -> 1; else -> 2 } },
+        { if (it.state == "pre") kickoffEpoch(it.kickoffUtc) else Long.MAX_VALUE },
+        { it.league }
     ))
 }
 
@@ -333,6 +346,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     val hasOverlay = permissionGranted
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var providerCompetitions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var providerCompetitionLogos by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var competitionsLoading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
     var filter by remember { mutableStateOf("ALL") }
@@ -397,7 +411,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
 
     LaunchedEffect(Unit) {
         competitionsLoading = true
-        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); if (id.isNotBlank() && name.isNotBlank()) id to name else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
+        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); val logo = row.optString("logo").ifBlank { row.optString("logo_url").ifBlank { row.optString("icon") } }; if (id.isNotBlank() && name.isNotBlank()) { if (logo.startsWith("https://") || logo.startsWith("http://")) providerCompetitionLogos = providerCompetitionLogos + (name to logo); id to name } else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
         competitionsLoading = false
         while (true) {
             refresh()
@@ -462,6 +476,8 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             "SUSPENDED" -> match.state == "suspended" || match.state == "abandoned"
             "DELAYED" -> match.state == "delayed"
             "OTHER" -> match.state == "unknown"
+            "HOT" -> (match.state == "in" || match.state == "break") ||
+                (match.state == "pre" && kickoffEpoch(match.kickoffUtc) in System.currentTimeMillis()..(System.currentTimeMillis() + 2 * 60 * 60 * 1000L))
             "PINNED" -> match.id in pinned
             else -> true
         }) && (query.isBlank() || match.home.contains(query, true) || match.away.contains(query, true) || match.league.contains(query, true))
@@ -548,7 +564,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                             Text("15 SEC", color = InkMuted, fontSize = 8.sp)
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "POSTPONED", "CANCELLED", "SUSPENDED", "DELAYED", "OTHER", "PINNED").forEach { option ->
+                            listOf("ALL", "HOT", "LIVE", "UPCOMING", "FINISHED", "POSTPONED", "CANCELLED", "SUSPENDED", "DELAYED", "OTHER", "PINNED").forEach { option ->
                                 FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
                                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .22f), selectedLabelColor = Color.White, labelColor = InkMuted))
                             }
@@ -571,12 +587,25 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                     Text("Loading football fixtures…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
                                 }
                             } else {
-                                val groups = visible.groupBy { it.league }
-                                groups.forEach { (league, fixtures) ->
+                                val groups = visible.groupBy { it.league }.entries.sortedBy { entry ->
+                                    entry.value.filter { it.state == "pre" }.minOfOrNull { kickoffEpoch(it.kickoffUtc) }
+                                        ?: if (entry.value.any { it.state == "in" || it.state == "break" }) Long.MIN_VALUE else Long.MAX_VALUE
+                                }
+                                groups.forEach { (league, fixturesUnsorted) ->
+                                    val fixtures = fixturesUnsorted.sortedWith(compareBy<LiveMatch>(
+                                        { when (it.state) { "in", "break" -> 0; "pre" -> 1; else -> 2 } },
+                                        { if (it.state == "pre") kickoffEpoch(it.kickoffUtc) else Long.MAX_VALUE }
+                                    ))
                                     Row(Modifier.fillMaxWidth().clickable {
                                         collapsedLeagues = if (league in collapsedLeagues) collapsedLeagues - league else collapsedLeagues + league
                                     }.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(3.dp, 15.dp).background(Electric, RoundedCornerShape(4.dp)))
+                                        val leagueLogo = providerCompetitionLogos[league].orEmpty()
+                                        if (leagueLogo.isNotBlank()) {
+                                            AsyncImage(model = leagueLogo, contentDescription = "$league logo",
+                                                modifier = Modifier.size(22.dp), contentScale = ContentScale.Fit)
+                                        } else {
+                                            Box(Modifier.size(3.dp, 15.dp).background(Electric, RoundedCornerShape(4.dp)))
+                                        }
                                         Text(league, Modifier.padding(start = 8.dp).weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
                                         Text("${fixtures.size}", color = InkMuted, fontSize = 9.sp)
                                         Text(if (league in collapsedLeagues) "＋" else "−", Modifier.padding(start = 8.dp), color = Electric, fontSize = 13.sp)
@@ -732,7 +761,13 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                         filter = "ALL"
                                         query = name
                                     }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(32.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) { Text("◈", color = Electric) }
+                                        val logo = providerCompetitionLogos[name].orEmpty()
+                                        if (logo.isNotBlank()) {
+                                            AsyncImage(model = logo, contentDescription = "$name logo",
+                                                modifier = Modifier.size(32.dp), contentScale = ContentScale.Fit)
+                                        } else {
+                                            Box(Modifier.size(32.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) { Text("◈", color = Electric) }
+                                        }
                                         Text(name, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                         Text("›", color = InkMuted, fontSize = 18.sp)
                                     }
