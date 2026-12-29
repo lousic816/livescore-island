@@ -55,9 +55,7 @@ class FloatingScoreService : Service() {
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockPeriod: Int = 0, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
-        val scorers: MutableList<String> = mutableListOf(),
-        var eventBaselineLoaded: Boolean = false, var statusBaselineLoaded: Boolean = false,
-        var secondHalfStarted: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
+        val scorers: MutableList<String> = mutableListOf()
     )
 
     override fun onCreate() {
@@ -811,8 +809,12 @@ class FloatingScoreService : Service() {
                                 }
                                 render(item)
                                 val newScore = item.homeScore + "-" + item.awayScore
-                                if (newScore != oldScore) {
+                                val oldTotal = oldScore.substringBefore("-").toIntOrNull()?.plus(oldScore.substringAfter("-", "").toIntOrNull() ?: 0) ?: 0
+                                val newTotal = item.homeScore.toIntOrNull()?.plus(item.awayScore.toIntOrNull() ?: 0) ?: oldTotal
+                                if (newTotal > oldTotal) {
                                     playEventSequence(item, "goal", "SCORE UPDATE • ${canonicalDetail}")
+                                } else if (newScore != oldScore) {
+                                    playEventSequence(item, "var_overturned", "SCORE CORRECTED • ${canonicalDetail}")
                                 } else if (previousState != canonicalState) {
                                     val event = when (canonicalState) {
                                         "break" -> "halftime"
