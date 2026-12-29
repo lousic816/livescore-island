@@ -11,16 +11,20 @@ function normalize(root){
  const out=[];
  for(const ev of root.events||[]){
   const c=ev.competitions?.[0];if(!c)continue;const ts=c.competitors||[];const h=ts.find(x=>x.homeAway==='home')||ts[0],a=ts.find(x=>x.homeAway==='away')||ts[1];if(!h||!a)continue;
-  const st=c.status||ev.status||{},ty=st.type||{},period=Number(st.period||0),clock=s(st.displayClock),minute=Number((clock.match(/\d{1,3}/)||[])[0]||0),state=s(ty.state||'pre').toLowerCase(),nm=s(ty.name||ty.description||ty.detail).toLowerCase();
-  // ESPN's explicit terminal flags/names always outrank a stale live clock.
+  const st=c.status||ev.status||{},ty=st.type||{},period=Number(st.period||0),clock=s(st.displayClock),state=s(ty.state||'').toLowerCase(),nm=s(ty.name||ty.description||ty.detail||'').toLowerCase();
+  // One canonical ESPN state: terminal flags first, then non-play outcomes,
+  // then the actual period. ESPN can keep a human label stale across transitions.
   const completed=ty.completed===true||st.completed===true||ev.status?.type?.completed===true||
    state==='post'||nm.includes('final')||nm.includes('full_time')||nm.includes('full time')||
    nm.includes('after_extra_time')||nm.includes('after_penalties')||nm==='status_final';
-  // ESPN's machine state is authoritative; its display name can remain "Halftime"
-  // after the event has moved back to the live state.
-  const resumedSecondHalf=state==='in';
-  const status=completed?'finished':state==='in'?(nm.includes('half')&&!resumedSecondHalf?'halftime':'in_progress'):nm.includes('postpon')?'postponed':nm.includes('cancel')?'cancelled':nm.includes('delay')?'delayed':'not_started';
-  const detail=status==='in_progress'?(clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||(status==='postponed'?'POSTPONED':'Scheduled'));
+  const status=completed?'finished':
+   nm.includes('postpon')?'postponed':nm.includes('cancel')?'cancelled':nm.includes('delay')?'delayed':
+   state==='pre'?'not_started':
+   (nm.includes('half')||nm==='ht')&&period<2?'halftime':
+   state==='in'&&period>=2?'in_progress':
+   state==='in'?'in_progress':
+   (nm.includes('half')||nm==='ht')?'halftime':'not_started';
+  const detail=status==='in_progress'?(clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||(status==='postponed'?'POSTPONED':status==='not_started'?'Scheduled':'Scheduled'));
   const lg=ev.league||root.leagues?.[0]||{},code=s(lg.abbreviation||'all');
   out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail},_espn:{league:code,id:s(ev.id)}});
  }
