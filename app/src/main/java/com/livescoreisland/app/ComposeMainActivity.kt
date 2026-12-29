@@ -59,7 +59,7 @@ private val Mint = Color(0xFF8FC2FF)
 private val InkMuted = Color(0xFF9BB0C8)
 
 private data class LiveMatch(
-    val id: String, val leagueCode: String, val league: String,
+    val id: String, val leagueCode: String, val league: String, val leagueLogo: String,
     val home: String, val away: String, val homeScore: Int, val awayScore: Int,
     val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffUtc: String, val kickoffTime: String,
     val espnLinks: List<EspnLink>
@@ -299,10 +299,11 @@ private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
         val competition = context.optJSONObject("competition") ?: JSONObject()
         val id = event.optString("id")
         if (id.isBlank()) continue
+        val competitionLogo = competition.optString("logo").ifBlank { competition.optString("logo_url") }
         val startTime = event.optString("start_time")
         val links = emptyList<EspnLink>()
         result.add(LiveMatch(
-            id, id, competition.optString("name").ifBlank { "FOOTBALL" },
+            id, id, competition.optString("name").ifBlank { "FOOTBALL" }, competitionLogo,
             h.optString("name", "Home"), a.optString("name", "Away"),
             status.optInt("home_score", 0), status.optInt("away_score", 0),
             detail, state, h.optString("logo"), a.optString("logo"),
@@ -392,6 +393,8 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             }
             previousScores = result.associate { it.id to "${it.homeScore}-${it.awayScore}" }
             matches = result
+            val discoveredLogos = result.filter { it.leagueLogo.startsWith("https://") || it.leagueLogo.startsWith("http://") }.associate { it.league to it.leagueLogo }
+            if (discoveredLogos.isNotEmpty()) providerCompetitionLogos = providerCompetitionLogos + discoveredLogos
             if (changed != null) {
                 goalMatch = changed.id
                 uiScope.launch {
