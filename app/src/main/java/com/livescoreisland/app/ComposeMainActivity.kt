@@ -584,7 +584,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
         competitionsLoading = false
         while (true) {
             refresh()
-            delay(15_000)
+            delay(7_000)
         }
     }
 
@@ -965,7 +965,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                     if (details.links.isNotEmpty()) selectedLinks = details.links
                     eventsLoading = false
                     firstLoad = false
-                    delay(15_000)
+                    delay(7_000)
                 }
             }
             Dialog(onDismissRequest = { selected = null }) {
