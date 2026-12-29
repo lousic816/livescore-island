@@ -173,6 +173,9 @@ internal fun parseLocalDateKey(key: String): Date? =
 
 internal fun formatLocalDate(date: Date, pattern: String): String =
     SimpleDateFormat(pattern, Locale.getDefault()).apply { timeZone = TimeZone.getDefault() }.format(date)
+internal fun selectedDateAfterDayChange(selectedDateKey: String, previousTodayKey: String, newTodayKey: String): String =
+    if (selectedDateKey == previousTodayKey) newTodayKey else selectedDateKey
+
 internal fun dateStripLabel(day: Date, today: Date = Date()): String {
     val tomorrow = Calendar.getInstance().apply { time = today; add(Calendar.DAY_OF_YEAR, 1) }
     val yesterday = Calendar.getInstance().apply { time = today; add(Calendar.DAY_OF_YEAR, -1) }
@@ -468,7 +471,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             val currentLocalDay = localDateKey()
             if (currentLocalDay != lastLocalDay) {
                 deviceTodayKey = currentLocalDay
-                if (selectedDateKey == lastLocalDay) selectedDateKey = currentLocalDay
+                selectedDateKey = selectedDateAfterDayChange(selectedDateKey, lastLocalDay, currentLocalDay)
                 calendarMonth = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
                 lastLocalDay = currentLocalDay
             }
@@ -481,7 +484,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     // returns to the foreground. UTC timestamps remain the source of truth.
     LaunchedEffect(resumeVersion) {
         val todayNow = localDateKey()
-        if (selectedDateKey == deviceTodayKey) selectedDateKey = todayNow
+        selectedDateKey = selectedDateAfterDayChange(selectedDateKey, deviceTodayKey, todayNow)
         deviceTodayKey = todayNow
         refresh()
     }
