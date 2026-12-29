@@ -363,7 +363,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     suspend fun refresh() {
         if (refreshing) return
         refreshing = true
-        val result = loadLiveMatches(selectedDateKey)
+        val result = try { loadLiveMatches(selectedDateKey) } catch (_: Exception) { emptyList() }
         if (result.isNotEmpty()) {
             // Only an increase in the combined score is a goal. Score corrections
             // must update immediately without playing a false goal animation.
