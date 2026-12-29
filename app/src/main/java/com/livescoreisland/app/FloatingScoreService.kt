@@ -772,6 +772,8 @@ class FloatingScoreService : Service() {
                         newState = normalizeProviderMatchState(rawStatus, providerDetail, completed)
                             .takeIf { it != "unknown" }
                         newDetail = when {
+                            newState in setOf("in", "live", "in_progress") &&
+                                (providerDetail.contains("half-time", true) || providerDetail.contains("halftime", true) || providerDetail.equals("HT", true)) -> "LIVE"
                             newState == "post" && !(providerDetail.contains("full", true) ||
                                 providerDetail.equals("FT", true) || providerDetail.contains("final", true) ||
                                 providerDetail.contains("extra time", true) || providerDetail.contains("penalt", true)) -> "FULL TIME"
