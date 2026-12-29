@@ -847,7 +847,7 @@ class FloatingScoreService : Service() {
                         }
                     }
                 }
-                try { Thread.sleep(15000) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(7000) } catch (_: InterruptedException) { break }
             }
         }
     }
