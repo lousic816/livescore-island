@@ -226,183 +226,110 @@ private fun formatKickoffForDevice(utcDate: String): String {
     }
     return ""
 }
-private fun fetchEspnJson(url: String): JSONObject {
+private fun fetchLousicFeed(feed: String, params: Map<String, String> = emptyMap()): JSONObject {
     var connection: HttpURLConnection? = null
     try {
-        val upstream = URL(url)
-        require(upstream.host == "site.api.espn.com" &&
-            upstream.path.startsWith("/apis/site/v2/sports/soccer/")) {
-            "Unsupported football data endpoint"
+        val query = (mapOf("feed" to feed) + params).entries.joinToString("&") {
+            java.net.URLEncoder.encode(it.key, "UTF-8") + "=" + java.net.URLEncoder.encode(it.value, "UTF-8")
         }
-        val target = upstream.path + (upstream.query?.let { "?$it" } ?: "")
         val execution = JSONObject()
-            .put("body", JSONObject().put("target", target).toString())
+            .put("body", "")
             .put("async", false)
-            .put("path", "/")
-            .put("method", "POST")
+            .put("path", "/?$query")
+            .put("method", "GET")
             .put("headers", JSONObject().put("content-type", "application/json"))
-
-        connection = (URL("https://cloud.appwrite.io/v1/functions/lousic-football-api/executions").openConnection() as HttpURLConnection).apply {
+        connection = (URL("https://cloud.appwrite.io/v1/functions/lousic-live-scores/executions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 7000
-            readTimeout = 16000
+            connectTimeout = 9000
+            readTimeout = 22000
             doOutput = true
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("X-Appwrite-Project", "6b290898000fb1a817c8")
+            setRequestProperty("X-Appwrite-Project", "6b327cb4003d4b559d21")
         }
         connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(execution.toString()) }
         val status = connection.responseCode
-        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-        val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (status !in 200..299) throw IllegalStateException("Lousic football backend returned HTTP $status")
-        val result = JSONObject(body)
-        val functionStatus = result.optInt("responseStatusCode", 200)
-        val responseBody = result.optString("responseBody")
-        if (functionStatus !in 200..299 || responseBody.isBlank()) {
-            throw IllegalStateException("Football data is temporarily unavailable (HTTP $functionStatus)")
-        }
+        val body = (if (status in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) throw IllegalStateException("Football service HTTP $status")
+        val executionResult = JSONObject(body)
+        val functionStatus = executionResult.optInt("responseStatusCode", 200)
+        val responseBody = executionResult.optString("responseBody")
+        if (functionStatus !in 200..299 || responseBody.isBlank()) throw IllegalStateException("Football feed unavailable (HTTP $functionStatus)")
         return JSONObject(responseBody)
-    } finally {
-        connection?.disconnect()
-    }
+    } finally { connection?.disconnect() }
 }
 
-private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: String): List<LiveMatch> {
-    val events = root.optJSONArray("events") ?: return emptyList()
+private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
+    val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: return emptyList()
     val result = mutableListOf<LiveMatch>()
-    for (i in 0 until events.length()) {
-        val event = events.optJSONObject(i) ?: continue
-        val id = event.optString("id")
-        if (id.isBlank()) continue
-        val competition = event.optJSONArray("competitions")?.optJSONObject(0) ?: JSONObject()
-        val competitors = competition.optJSONArray("competitors") ?: continue
+    for (i in 0 until summaries.length()) {
+        val item = summaries.optJSONObject(i) ?: continue
+        val event = item.optJSONObject("sport_event") ?: continue
+        val competitors = event.optJSONArray("competitors") ?: continue
         var home: JSONObject? = null
         var away: JSONObject? = null
         for (j in 0 until competitors.length()) {
-            val competitor = competitors.optJSONObject(j) ?: continue
-            when (competitor.optString("homeAway")) {
-                "home" -> home = competitor
-                "away" -> away = competitor
-            }
+            val team = competitors.optJSONObject(j) ?: continue
+            when (team.optString("qualifier")) { "home" -> home = team; "away" -> away = team }
         }
         val h = home ?: continue
         val a = away ?: continue
-        val homeTeam = h.optJSONObject("team") ?: JSONObject()
-        val awayTeam = a.optJSONObject("team") ?: JSONObject()
-        val statusType = competition.optJSONObject("status")?.optJSONObject("type")
-            ?: event.optJSONObject("status")?.optJSONObject("type") ?: JSONObject()
-        val rawState = statusType.optString("state")
-        val rawDetail = statusType.optString("shortDetail").ifBlank { statusType.optString("detail") }
-        val rawName = statusType.optString("name")
-        val state = normalizeEspnMatchState(rawState, rawDetail, rawName, statusType.optBoolean("completed"))
-        val detail = when (state) {
-            "in" -> rawDetail.ifBlank { "LIVE" }
-            "break" -> "HALF-TIME"
-            "post" -> rawDetail.ifBlank { "FULL TIME" }
-            "postponed" -> "POSTPONED"
-            "cancelled" -> "CANCELLED"
-            "suspended" -> "SUSPENDED"
-            "abandoned" -> "ABANDONED"
-            "delayed" -> "DELAYED"
-            "pre" -> rawDetail.ifBlank { "SCHEDULED" }
-            else -> rawDetail.ifBlank { "STATUS UNAVAILABLE" }
+        val status = item.optJSONObject("sport_event_status") ?: JSONObject()
+        val raw = status.optString("status", status.optString("match_status", "not_started")).lowercase()
+        val detail = status.optString("detail").ifBlank {
+            when (raw) { "in_progress" -> "LIVE"; "halftime" -> "HALF-TIME"; "finished" -> "FULL TIME"; else -> "SCHEDULED" }
         }
-        result.add(
-            LiveMatch(
-                id, leagueCode, leagueName,
-                homeTeam.optString("displayName").ifBlank { homeTeam.optString("name", "Home") },
-                awayTeam.optString("displayName").ifBlank { awayTeam.optString("name", "Away") },
-                h.optString("score").toIntOrNull() ?: 0,
-                a.optString("score").toIntOrNull() ?: 0,
-                detail, state,
-                homeTeam.optString("logo"), awayTeam.optString("logo"),
-                event.optString("date"), formatKickoffForDevice(event.optString("date")),
-                (collectEspnLinks(event) + collectEspnLinks(root.optJSONArray("leagues")))
-                    .distinctBy { it.url }
-            )
-        )
+        val state = when (raw) {
+            "in_progress" -> "in"; "halftime" -> "break"; "finished" -> "post"
+            "postponed" -> "postponed"; "cancelled" -> "cancelled"; "suspended" -> "suspended"
+            "delayed" -> "delayed"; "not_started" -> "pre"; else -> "unknown"
+        }
+        val context = event.optJSONObject("sport_event_context") ?: JSONObject()
+        val competition = context.optJSONObject("competition") ?: JSONObject()
+        val id = event.optString("id")
+        if (id.isBlank()) continue
+        val startTime = event.optString("start_time")
+        val links = mutableListOf<EspnLink>()
+        val espnId = item.optString("espn_id")
+        if (espnId.isNotBlank()) {
+            val league = item.optString("espn_league", "all")
+            links.add(EspnLink("Match on ESPN", "https://www.espn.com/soccer/match?gameId=$espnId"))
+        }
+        result.add(LiveMatch(
+            id, id, competition.optString("name").ifBlank { "FOOTBALL" },
+            h.optString("name", "Home"), a.optString("name", "Away"),
+            status.optInt("home_score", 0), status.optInt("away_score", 0),
+            detail, state, h.optString("logo"), a.optString("logo"),
+            startTime, formatKickoffForDevice(startTime), links
+        ))
     }
-    return result
+    return result.distinctBy { it.id }.sortedWith(compareBy<LiveMatch>(
+        { when (it.state) { "in", "break" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.kickoffTime }
+    ))
 }
 
 private suspend fun loadLiveMatches(dateKey: String): List<LiveMatch> = withContext(Dispatchers.IO) {
-    val executor = Executors.newFixedThreadPool(8)
-    try {
-        val requests = competitions.map { (code, name) ->
-            executor.submit<List<LiveMatch>> {
-                try {
-                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$code/scoreboard?dates=$dateKey&limit=100"
-                    parseEspnMatches(fetchEspnJson(url), code, name)
-                } catch (_: Exception) {
-                    emptyList()
-                }
-            }
-        }
-        requests.flatMap { future ->
-            try { future.get(12, TimeUnit.SECONDS) } catch (_: Exception) { emptyList() }
-        }.distinctBy { it.id }
-            .sortedWith(compareBy<LiveMatch>({ when (it.state) { "in" -> 0; "break" -> 0; "pre" -> 1; else -> 2 } }, { it.league }, { it.kickoffTime }))
-    } finally {
-        executor.shutdownNow()
-    }
+    val date = if (dateKey.length == 8) "${dateKey.substring(0,4)}-${dateKey.substring(4,6)}-${dateKey.substring(6,8)}" else dateKey
+    parseProviderMatches(fetchLousicFeed("daily", mapOf("date" to date)))
 }
 
 private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withContext(Dispatchers.IO) {
     try {
-        val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${match.leagueCode}/summary?event=${match.id}"
-        val root = fetchEspnJson(url)
-        val links = (match.espnLinks + collectEspnLinks(root)).distinctBy { it.url }
-        val plays = root.optJSONArray("plays")
+        if (!match.id.startsWith("sr:sport_event:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
+        val root = fetchLousicFeed("match", mapOf("matchId" to match.id))
+        val data = root.optJSONObject("data") ?: JSONObject()
+        val timeline = data.optJSONArray("timeline") ?: data.optJSONArray("events") ?: org.json.JSONArray()
         val events = buildList {
-            if (plays != null) for (i in 0 until plays.length()) {
-                val play = plays.optJSONObject(i) ?: continue
-                val description = play.optString("text").ifBlank {
-                    play.optJSONObject("type")?.optString("text").orEmpty()
-                }
+            for (i in 0 until timeline.length()) {
+                val row = timeline.optJSONObject(i) ?: continue
+                val type = row.optString("type", "EVENT")
+                val description = row.optString("comment").ifBlank { row.optString("description") }
                 if (description.isBlank()) continue
-                val lower = description.lowercase()
-                val kind = when {
-                    lower.contains("goal") -> "GOAL"
-                    lower.contains("red card") || lower.contains("sent off") -> "RED CARD"
-                    lower.contains("yellow card") || lower.contains("booked") -> "YELLOW CARD"
-                    lower.contains("penalty") -> "PENALTY"
-                    lower.contains("var") -> "VAR"
-                    else -> "EVENT"
-                }
-                val minute = play.optJSONObject("clock")?.optString("displayValue").orEmpty()
-                add(MatchEvent(play.optString("id", i.toString()), minute, description, kind))
+                add(MatchEvent(row.optString("id", i.toString()), row.optString("match_time"), description, type.uppercase()))
             }
-        }.takeLast(40).reversed()
-
-        val teamStats = linkedMapOf<String, Map<String, String>>()
-        val teamRows = root.optJSONObject("boxscore")?.optJSONArray("teams")
-        if (teamRows != null) for (i in 0 until teamRows.length()) {
-            val row = teamRows.optJSONObject(i) ?: continue
-            val team = row.optJSONObject("team") ?: JSONObject()
-            val teamName = team.optString("displayName").ifBlank { team.optString("name") }
-            val values = linkedMapOf<String, String>()
-            val stats = row.optJSONArray("statistics")
-            if (stats != null) for (j in 0 until stats.length()) {
-                val stat = stats.optJSONObject(j) ?: continue
-                val label = stat.optString("label").ifBlank {
-                    stat.optString("displayName").ifBlank { stat.optString("name") }
-                }
-                val value = stat.optString("displayValue").ifBlank { stat.optString("value") }
-                if (label.isNotBlank() && value.isNotBlank()) values[label] = value
-            }
-            if (teamName.isNotBlank() && values.isNotEmpty()) teamStats[teamName] = values
         }
-        val homeStats = teamStats.entries.firstOrNull { it.key.contains(match.home, true) || match.home.contains(it.key, true) }?.value.orEmpty()
-        val awayStats = teamStats.entries.firstOrNull { it.key.contains(match.away, true) || match.away.contains(it.key, true) }?.value.orEmpty()
-        val stats = homeStats.keys.intersect(awayStats.keys).map { label ->
-            MatchStat(label, homeStats[label].orEmpty(), awayStats[label].orEmpty())
-        }
-
-        MatchDetails(events, links, stats)
-    } catch (_: Exception) {
-        MatchDetails(emptyList(), match.espnLinks, emptyList())
-    }
+        MatchDetails(events, match.espnLinks, emptyList())
+    } catch (_: Exception) { MatchDetails(emptyList(), match.espnLinks, emptyList()) }
 }
 @Composable
 private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
@@ -410,6 +337,8 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     val uiScope = rememberCoroutineScope()
     val hasOverlay = permissionGranted
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
+    var providerCompetitions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var competitionsLoading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
     var filter by remember { mutableStateOf("ALL") }
     var deviceTodayKey by remember { mutableStateOf(localDateKey()) }
@@ -472,6 +401,9 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     }
 
     LaunchedEffect(Unit) {
+        competitionsLoading = true
+        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); if (id.isNotBlank() && name.isNotBlank()) id to name else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
+        competitionsLoading = false
         while (true) {
             refresh()
             delay(15_000)
@@ -529,7 +461,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             } finally { executor.shutdownNow() }
         }
         calendarDayMatches = result.third
-        if (result.first == 0 && result.second > 0) calendarDayError = "ESPN fixtures could not be loaded. Check your connection and retry."
+        if (result.first == 0 && result.second > 0) calendarDayError = "Football fixtures could not be loaded. Check your connection and retry."
         calendarDayLoading = false
     }
 
@@ -655,7 +587,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (refreshing) "UPDATING ESPN…" else "MATCHES BY COMPETITION", Modifier.weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            Text(if (refreshing) "UPDATING SCORES…" else "MATCHES BY COMPETITION", Modifier.weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                             Text("15 SEC", color = InkMuted, fontSize = 8.sp)
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -679,7 +611,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                             if (loading && matches.isEmpty()) {
                                 Row(Modifier.fillMaxWidth().padding(30.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     CircularProgressIndicator(color = Electric, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Text("Loading ESPN fixtures…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
+                                    Text("Loading football fixtures…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
                                 }
                             } else {
                                 val groups = visible.groupBy { it.league }
@@ -713,7 +645,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                             })
                                     }
                                 }
-                                if (visible.isEmpty()) Text(if (matches.isEmpty()) "No ESPN matches available for this date." else "No matches in this filter.", Modifier.fillMaxWidth().padding(30.dp), color = InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                if (visible.isEmpty()) Text(if (matches.isEmpty()) "No matches available for this date." else "No matches in this filter.", Modifier.fillMaxWidth().padding(30.dp), color = InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                     }
@@ -784,13 +716,13 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                             }
                                         }
                                     }
-                                    Text(if (calendarLoading) "Finding ESPN match dates…" else "Blue markers indicate dates with ESPN fixtures.", color = InkMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 5.dp))
+                                    Text(if (calendarLoading) "Finding match dates…" else "Blue markers indicate available match dates.", color = InkMuted, fontSize = 9.sp, modifier = Modifier.padding(top = 5.dp))
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(formatLocalDate(parseLocalDateKey(selectedDateKey) ?: Date(), "EEEE, d MMMM"), Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text("ESPN", color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text("LIVE DATA", color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             }
                             when {
                                 calendarDayLoading -> Row(Modifier.fillMaxWidth().padding(22.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -827,7 +759,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                         context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit().putStringSet("pinned_matches", pinned).apply()
                                     })
                                 }
-                                if (visible.isEmpty()) Text("No matching ESPN fixtures found.", Modifier.fillMaxWidth().padding(24.dp), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                if (visible.isEmpty()) Text("No matching fixtures found.", Modifier.fillMaxWidth().padding(24.dp), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                     }
@@ -835,9 +767,9 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                         Column(Modifier.fillMaxSize().padding(16.dp)) {
                             Text("COMPETITIONS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                             Text("Leagues", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                            Text("ESPN competitions available in Lousic Football.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                            Text(if (competitionsLoading) "Loading Sportradar competitions…" else "Competitions supplied by Sportradar.", color = InkMuted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                                competitions.forEach { (code, name) ->
+                                (providerCompetitions.ifEmpty { competitions }).forEach { (code, name) ->
                                     Row(Modifier.fillMaxWidth().clickable {
                                         activeTab = "MATCHES"
                                         filter = "ALL"
@@ -949,7 +881,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                         }
                         if (selectedLinks.isNotEmpty()) {
                             Spacer(Modifier.height(14.dp))
-                            Text("ESPN LINKS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("PROVIDER LINKS", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             Column(Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 selectedLinks.forEach { link ->
                                     Row(
