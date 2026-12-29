@@ -512,8 +512,12 @@ private suspend fun loadLiveMatches(dateKey: String): List<LiveMatch> = withCont
 private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withContext(Dispatchers.IO) {
     try {
         val isGoalMatch = match.id.startsWith("goal:")
-        if (!isGoalMatch && !match.id.startsWith("espn:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
-        val params = if (isGoalMatch) mapOf("matchId" to match.id) else mapOf("matchId" to match.id, "league" to match.leagueCode.removePrefix("espn:"))
+        val isSportradarMatch = match.id.startsWith("sr:")
+        if (!isGoalMatch && !isSportradarMatch && !match.id.startsWith("espn:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
+        val params = when {
+            isGoalMatch || isSportradarMatch -> mapOf("matchId" to match.id)
+            else -> mapOf("matchId" to match.id, "league" to match.leagueCode.removePrefix("espn:"))
+        }
         val root = fetchLousicFeed("match", params)
         val data = root.optJSONObject("data") ?: JSONObject()
         val timeline = data.optJSONArray("timeline") ?: data.optJSONArray("events") ?: org.json.JSONArray()
