@@ -193,16 +193,43 @@ internal fun normalizeEspnMatchState(rawState: String, rawDetail: String, rawNam
     val state = rawState.trim().lowercase()
     val labels = "${rawDetail.trim()} ${rawName.trim()}".lowercase()
     return when {
-        labels.contains("half-time") || labels.contains("halftime") || labels == "ht" ||
-            state in setOf("halftime", "half_time", "break") -> "break"
+        // Terminal provider signals must win over a stale "in" state or live clock.
+        completed || state in setOf("post", "finished", "complete", "completed", "ended", "final") ||
+            labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
+            labels.contains("status_final") || labels == "ft" || labels.contains("after extra time") ||
+            labels.contains("after penalties") || labels == "aet" || labels == "a.p." -> "post"
         labels.contains("postpon") -> "postponed"
         labels.contains("cancel") -> "cancelled"
         labels.contains("suspend") -> "suspended"
         labels.contains("abandon") -> "abandoned"
         labels.contains("delay") -> "delayed"
+        labels.contains("half-time") || labels.contains("halftime") || labels == "ht" ||
+            state in setOf("halftime", "half_time", "break") -> "break"
         state == "in" || labels.contains("in progress") || labels.contains("live") -> "in"
-        completed || state == "post" || labels.contains("full time") || labels.contains("final") -> "post"
         state == "pre" || labels.contains("scheduled") || labels.contains("not started") -> "pre"
+        else -> "unknown"
+    }
+}
+
+internal fun normalizeProviderMatchState(rawStatus: String, detail: String, completed: Boolean = false): String {
+    val raw = rawStatus.trim().lowercase().replace('-', '_').replace(' ', '_')
+    val labels = detail.trim().lowercase()
+    return when {
+        completed || raw in setOf("finished", "finish", "complete", "completed", "ended", "closed",
+            "full_time", "fulltime", "final", "after_extra_time", "after_penalties", "aet", "ap") ||
+            labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
+            labels == "ft" || labels.contains("match finished") || labels.contains("after extra time") ||
+            labels.contains("after penalties") -> "post"
+        raw.contains("postpon") || labels.contains("postpon") -> "postponed"
+        raw.contains("cancel") || labels.contains("cancel") -> "cancelled"
+        raw.contains("suspend") || labels.contains("suspend") -> "suspended"
+        raw.contains("abandon") || labels.contains("abandon") -> "abandoned"
+        raw.contains("delay") || labels.contains("delay") -> "delayed"
+        raw in setOf("halftime", "half_time", "break") || labels.contains("half-time") ||
+            labels.contains("halftime") || labels == "ht" -> "break"
+        raw in setOf("in_progress", "live", "in") || labels == "live" || labels.contains("in progress") -> "in"
+        raw in setOf("not_started", "scheduled", "pre") || labels.contains("scheduled") ||
+            labels.contains("not started") -> "pre"
         else -> "unknown"
     }
 }
@@ -441,13 +468,18 @@ private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
         val a = away ?: continue
         val status = item.optJSONObject("sport_event_status") ?: JSONObject()
         val raw = status.optString("status", status.optString("match_status", "not_started")).lowercase()
-        val detail = status.optString("detail").ifBlank {
-            when (raw) { "in_progress" -> "LIVE"; "halftime" -> "HALF-TIME"; "finished" -> "FULL TIME"; else -> "SCHEDULED" }
-        }
-        val state = when (raw) {
-            "in_progress" -> "in"; "halftime" -> "break"; "finished" -> "post"
-            "postponed" -> "postponed"; "cancelled" -> "cancelled"; "suspended" -> "suspended"
-            "delayed" -> "delayed"; "not_started" -> "pre"; else -> "unknown"
+        val providerDetail = status.optString("detail")
+        val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
+        val state = normalizeProviderMatchState(raw, providerDetail, completed)
+        // Never leave a finished match displaying an old 90+N clock.
+        val detail = if (state == "post") {
+            if (providerDetail.contains("full", true) || providerDetail.equals("FT", true) ||
+                providerDetail.contains("final", true) || providerDetail.contains("extra time", true) ||
+                providerDetail.contains("penalt", true)) providerDetail else "FULL TIME"
+        } else providerDetail.ifBlank {
+            when (state) { "in" -> "LIVE"; "break" -> "HALF-TIME"; "postponed" -> "POSTPONED";
+                "cancelled" -> "CANCELLED"; "suspended" -> "SUSPENDED"; "delayed" -> "DELAYED";
+                "pre" -> "SCHEDULED"; else -> "SCHEDULED" }
         }
         val context = event.optJSONObject("sport_event_context") ?: JSONObject()
         val competition = context.optJSONObject("competition") ?: JSONObject()
