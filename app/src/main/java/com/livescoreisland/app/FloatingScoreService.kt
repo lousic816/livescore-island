@@ -799,8 +799,9 @@ class FloatingScoreService : Service() {
                                 item.statusBaselineLoaded = true
                             } else if (incomingDetail.isNotBlank() || newState != null) {
                                 val wasHalf = previousState == "break" || previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
-                                val isHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
-                                    newState?.lowercase() in setOf("halftime", "half_time", "break")
+                                val liveState = newState?.lowercase() in setOf("in", "live", "in_progress")
+                                val isHalf = !liveState && (incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
+                                    newState?.lowercase() in setOf("halftime", "half_time", "break"))
                                 val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
                                 val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" ||
                                     newState?.lowercase() in setOf("post", "final", "completed")
@@ -819,6 +820,8 @@ class FloatingScoreService : Service() {
                             item.state = when {
                                 detectedStatusEvent == "halftime" -> "break"
                                 detectedStatusEvent == "secondhalf" -> "in"
+                                // A live ESPN state outranks a stale "HALF-TIME" display label.
+                                newState?.lowercase() in setOf("in", "live", "in_progress") -> "in"
                                 newDetail?.lowercase()?.let {
                                     it.contains("half-time") || it.contains("halftime") || it == "ht"
                                 } == true || newState?.lowercase() in setOf("halftime", "half_time", "break") -> "break"
