@@ -607,7 +607,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                 val base = parseLocalDateKey(selectedDateKey) ?: Date()
                                 val day = Calendar.getInstance().apply { time = base; add(Calendar.DAY_OF_YEAR, offset) }
                                 val key = localDateKey(day.time)
-                                val label = dateStripLabel(day.time)
+                                val label = dateStripLabel(day.time, parseLocalDateKey(deviceTodayKey) ?: Date())
                                 Surface(
                                     modifier = Modifier.weight(1f).clickable { selectedDateKey = key },
                                     color = if (key == selectedDateKey) Electric.copy(alpha = .22f) else Panel,
