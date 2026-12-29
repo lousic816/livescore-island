@@ -271,7 +271,9 @@ private fun fetchLousicFeed(feed: String, params: Map<String, String> = emptyMap
     var connection: HttpURLConnection? = null
     try {
         val query = (mapOf("feed" to feed) + params).entries.joinToString("&") {
-            java.net.URLEncoder.encode(it.key, "UTF-8") + "=" + java.net.URLEncoder.encode(it.value, "UTF-8")
+            val encodedValue = if (it.key == "matchId" && it.value.startsWith("sr:")) it.value
+                else java.net.URLEncoder.encode(it.value, "UTF-8")
+            java.net.URLEncoder.encode(it.key, "UTF-8") + "=" + encodedValue
         }
         val execution = JSONObject()
             .put("body", "")
