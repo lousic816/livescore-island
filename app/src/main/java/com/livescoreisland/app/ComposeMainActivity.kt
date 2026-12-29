@@ -822,7 +822,10 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Electric, unfocusedBorderColor = Panel))
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                                 visible.forEach { match ->
-                                    MatchCard(match, match.id in pinned, false, 1f, onSelect = { selected = match }, onPin = { pinned = if (match.id in pinned) pinned - match.id else pinned + match.id })
+                                    MatchCard(match, match.id in pinned, false, 1f, onSelect = { selected = match }, onPin = {
+                                        pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
+                                        context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit().putStringSet("pinned_matches", pinned).apply()
+                                    })
                                 }
                                 if (visible.isEmpty()) Text("No matching ESPN fixtures found.", Modifier.fillMaxWidth().padding(24.dp), color = InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
