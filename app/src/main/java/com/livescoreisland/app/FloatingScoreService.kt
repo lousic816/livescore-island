@@ -305,12 +305,12 @@ class FloatingScoreService : Service() {
                 gravity = Gravity.CENTER
                 setPadding(dp(2), 0, dp(2), 0)
             }
-            compact.addView(crestView(item.homeLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.home) }), LinearLayout.LayoutParams(dp(20), dp(20)))
+            compact.addView(crestView(item.homeLogo, TeamLogoCatalog.resolve(this@FloatingScoreService, item.home)), LinearLayout.LayoutParams(dp(20), dp(20)))
             compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
             }, LinearLayout.LayoutParams(0, dp(22), 1f))
-            compact.addView(crestView(item.awayLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.away) }), LinearLayout.LayoutParams(dp(20), dp(20)))
+            compact.addView(crestView(item.awayLogo, TeamLogoCatalog.resolve(this@FloatingScoreService, item.away)), LinearLayout.LayoutParams(dp(20), dp(20)))
             root.addView(compact)
         } else {
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -328,12 +328,12 @@ class FloatingScoreService : Service() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), dp(11), dp(4), dp(11))
             }
-            matchRow.addView(teamBlock(item.home, item.homeLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.home) }), LinearLayout.LayoutParams(0, dp(92), 1f))
+            matchRow.addView(teamBlock(item.home, item.homeLogo, TeamLogoCatalog.resolve(this@FloatingScoreService, item.home)), LinearLayout.LayoutParams(0, dp(92), 1f))
             matchRow.addView(label(item.homeScore + " : " + item.awayScore, 27f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
             })
-            matchRow.addView(teamBlock(item.away, item.awayLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.away) }), LinearLayout.LayoutParams(0, dp(92), 1f))
+            matchRow.addView(teamBlock(item.away, item.awayLogo, TeamLogoCatalog.resolve(this@FloatingScoreService, item.away)), LinearLayout.LayoutParams(0, dp(92), 1f))
             root.addView(matchRow)
             val separator = View(this).apply { setBackgroundColor(0xFF24486D.toInt()) }
             root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)))
@@ -350,11 +350,11 @@ class FloatingScoreService : Service() {
         }
     }
 
-    private fun crestView(url: String): ImageView = ImageView(this).apply {
+    private fun crestView(url: String, fallbackUrl: String): ImageView = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
         setPadding(dp(2), dp(2), dp(2), dp(2))
         background = rounded(Color.rgb(20, 58, 99), 6)
-        loadCrest(url, this)
+        loadCrest(url, this, fallbackUrl)
     }
 
     private fun scorerFromDescription(description: String): String? {
@@ -410,7 +410,7 @@ class FloatingScoreService : Service() {
             handler.postDelayed(this, 1000L)
         }
     }
-    private fun teamBlock(name: String, logoUrl: String): LinearLayout =
+    private fun teamBlock(name: String, logoUrl: String, fallbackUrl: String): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -427,25 +427,26 @@ class FloatingScoreService : Service() {
                 textAlignment = View.TEXT_ALIGNMENT_CENTER
                 setPadding(dp(2), dp(5), dp(2), 0)
             }, LinearLayout.LayoutParams(-1, dp(35)))
-            loadCrest(logoUrl, crest)
+            loadCrest(logoUrl, crest, fallbackUrl)
         }
 
-    private fun loadCrest(url: String, target: ImageView) {
-        if (url.isBlank()) return
-        target.tag = url
-        crestCache[url]?.let { target.setImageBitmap(it); return }
+    private fun loadCrest(url: String, target: ImageView, fallbackUrl: String = "") {
+        val requestedUrl = url.ifBlank { fallbackUrl }
+        if (requestedUrl.isBlank()) return
+        target.tag = requestedUrl
+        crestCache[requestedUrl]?.let { target.setImageBitmap(it); return }
         thread(name = "lousic-crest") {
             var connection: HttpURLConnection? = null
             var bitmap: Bitmap? = null
             try {
-                connection = URL(url).openConnection() as HttpURLConnection
+                connection = URL(requestedUrl).openConnection() as HttpURLConnection
                 connection.connectTimeout = 3000
                 connection.readTimeout = 3000
                 connection.useCaches = true
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0")
                 connection.setRequestProperty("Accept", "image/*")
                 val contentType = connection.contentType.orEmpty().lowercase()
-                val isSvg = url.substringBefore("?").endsWith(".svg", true) || contentType.contains("svg")
+                val isSvg = requestedUrl.substringBefore("?").endsWith(".svg", true) || contentType.contains("svg")
                 if (isSvg) {
                     val svg = SVG.getFromInputStream(connection.inputStream)
                     val width = (svg.documentWidth.takeIf { it > 0f } ?: 128f).toInt().coerceIn(32, 512)
@@ -455,14 +456,18 @@ class FloatingScoreService : Service() {
                 } else {
                     bitmap = BitmapFactory.decodeStream(connection.inputStream)
                 }
-                if (bitmap != null) crestCache.putIfAbsent(url, bitmap!!)
+                if (bitmap != null) crestCache.putIfAbsent(requestedUrl, bitmap!!)
             } catch (_: Exception) {
             } finally {
                 connection?.disconnect()
             }
             bitmap?.let { loaded ->
                 handler.post {
-                    if (target.isAttachedToWindow && target.tag == url) target.setImageBitmap(loaded)
+                    if (target.isAttachedToWindow && target.tag == requestedUrl) target.setImageBitmap(loaded)
+                }
+            } ?: run {
+                if (fallbackUrl.isNotBlank() && fallbackUrl != requestedUrl) handler.post {
+                    if (target.isAttachedToWindow && target.tag == requestedUrl) loadCrest(fallbackUrl, target, "")
                 }
             }
         }
