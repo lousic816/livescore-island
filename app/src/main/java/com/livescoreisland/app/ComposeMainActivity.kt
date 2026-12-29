@@ -145,16 +145,18 @@ private val competitions = listOf(
 
 class ComposeMainActivity : ComponentActivity() {
     var overlayPermissionGranted by mutableStateOf(false)
+    var resumeVersion by mutableIntStateOf(0)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(7, 20, 38)
         window.navigationBarColor = android.graphics.Color.rgb(7, 20, 38)
         overlayPermissionGranted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
-        setContent { LousicScoreApp(overlayPermissionGranted) }
+        setContent { LousicScoreApp(overlayPermissionGranted, resumeVersion) }
     }
     override fun onResume() {
         super.onResume()
         overlayPermissionGranted = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+        resumeVersion++
     }
 }
 
@@ -196,7 +198,7 @@ private fun formatKickoffForDevice(utcDate: String): String {
                 isLenient = false
             }
             val instant: Date = input.parse(utcDate) ?: continue
-            return SimpleDateFormat("h:mm a z", Locale.getDefault()).format(instant)
+            return SimpleDateFormat("h:mm a z", Locale.getDefault()).apply { timeZone = TimeZone.getDefault() }.format(instant)
         } catch (_: Exception) {
             // Try the next valid ISO-8601 timestamp shape.
         }
@@ -475,6 +477,15 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
 
     LaunchedEffect(selectedDateKey) { refresh() }
 
+    // Re-evaluate the local calendar day and refresh live data whenever the app
+    // returns to the foreground. UTC timestamps remain the source of truth.
+    LaunchedEffect(resumeVersion) {
+        val todayNow = localDateKey()
+        if (selectedDateKey == deviceTodayKey) selectedDateKey = todayNow
+        deviceTodayKey = todayNow
+        refresh()
+    }
+
     suspend fun loadCalendarDay(dateKey: String) {
         calendarDayLoading = true
         calendarDayError = null
@@ -716,7 +727,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                 Column(Modifier.padding(12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("‹", Modifier.clickable { calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, -1) } }.padding(8.dp), color = Electric, fontSize = 25.sp)
-                                        Text(SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(calendarMonth.time), Modifier.weight(1f), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text(formatLocalDate(calendarMonth.time, "MMMM yyyy"), Modifier.weight(1f), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         Text("›", Modifier.clickable { calendarMonth = (calendarMonth.clone() as Calendar).apply { add(Calendar.MONTH, 1) } }.padding(8.dp), color = Electric, fontSize = 25.sp)
                                     }
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -753,9 +764,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                             }
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(
-                                    try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
-                                ), Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(formatLocalDate(parseLocalDateKey(selectedDateKey) ?: Date(), "EEEE, d MMMM"), Modifier.weight(1f), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 Text("ESPN", color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             }
                             when {
