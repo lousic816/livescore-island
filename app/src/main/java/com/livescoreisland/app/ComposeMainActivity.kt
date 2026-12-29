@@ -270,6 +270,9 @@ private fun fetchLousicFeed(feed: String, params: Map<String, String> = emptyMap
     } finally { connection?.disconnect() }
 }
 
+private fun normalizeLogoLookup(value: String): String =
+    value.lowercase().filter { it.isLetterOrDigit() }
+
 private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
     val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: return emptyList()
     val result = mutableListOf<LiveMatch>()
@@ -392,8 +395,34 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                 }
             }
             previousScores = result.associate { it.id to "${it.homeScore}-${it.awayScore}" }
-            matches = result
-            val discoveredLogos = result.filter { it.leagueLogo.startsWith("https://") || it.leagueLogo.startsWith("http://") }.associate { it.league to it.leagueLogo }
+            // Resolve missing crests from the free, cached logo feed. This request goes
+            // through Appwrite only; the Android app never calls third-party logo APIs.
+            val logoEnriched = try {
+                withContext(Dispatchers.IO) {
+                    val teamNames = result.flatMap { listOf(it.home, it.away) }.distinct().take(40)
+                    val leagueNames = result.map { it.league }.distinct().take(30)
+                    val root = fetchLousicFeed("logos", mapOf(
+                        "teams" to teamNames.joinToString("|"),
+                        "leagues" to leagueNames.joinToString("|")
+                    ))
+                    val data = root.optJSONObject("data") ?: JSONObject()
+                    val teams = data.optJSONObject("teams") ?: JSONObject()
+                    val leagues = data.optJSONObject("competitions") ?: JSONObject()
+                    val enriched = result.map { match ->
+                        match.copy(
+                            homeLogo = match.homeLogo.ifBlank { teams.optString(normalizeLogoLookup(match.home)) },
+                            awayLogo = match.awayLogo.ifBlank { teams.optString(normalizeLogoLookup(match.away)) },
+                            leagueLogo = match.leagueLogo.ifBlank { leagues.optString(normalizeLogoLookup(match.league)) }
+                        )
+                    }
+                    providerCompetitionLogos = providerCompetitionLogos + enriched
+                        .filter { it.leagueLogo.startsWith("https://") || it.leagueLogo.startsWith("http://") }
+                        .associate { it.league to it.leagueLogo }
+                    enriched
+                }
+            } catch (_: Exception) { result }
+            matches = logoEnriched
+            val discoveredLogos = logoEnriched.filter { it.leagueLogo.startsWith("https://") || it.leagueLogo.startsWith("http://") }.associate { it.league to it.leagueLogo }
             if (discoveredLogos.isNotEmpty()) providerCompetitionLogos = providerCompetitionLogos + discoveredLogos
             if (changed != null) {
                 goalMatch = changed.id
