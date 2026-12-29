@@ -1,5 +1,7 @@
 package com.livescoreisland.app
 
+import com.caverock.androidsvg.SVG
+
 import android.app.*
 import android.animation.ValueAnimator
 import android.content.Intent
@@ -442,7 +444,17 @@ class FloatingScoreService : Service() {
                 connection.useCaches = true
                 connection.setRequestProperty("User-Agent", "Mozilla/5.0")
                 connection.setRequestProperty("Accept", "image/*")
-                bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                val contentType = connection.contentType.orEmpty().lowercase()
+                val isSvg = url.substringBefore("?").endsWith(".svg", true) || contentType.contains("svg")
+                if (isSvg) {
+                    val svg = SVG.getFromInputStream(connection.inputStream)
+                    val width = (svg.documentWidth.takeIf { it > 0f } ?: 128f).toInt().coerceIn(32, 512)
+                    val height = (svg.documentHeight.takeIf { it > 0f } ?: 128f).toInt().coerceIn(32, 512)
+                    bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    svg.renderToCanvas(Canvas(bitmap!!))
+                } else {
+                    bitmap = BitmapFactory.decodeStream(connection.inputStream)
+                }
                 if (bitmap != null) crestCache.putIfAbsent(url, bitmap!!)
             } catch (_: Exception) {
             } finally {
