@@ -158,6 +158,20 @@ class ComposeMainActivity : ComponentActivity() {
     }
 }
 
+private fun localDateKey(date: Date = Date()): String =
+    SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getDefault() }.format(date)
+
+private fun parseLocalDateKey(key: String): Date? =
+    try {
+        SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+            timeZone = TimeZone.getDefault()
+            isLenient = false
+        }.parse(key)
+    } catch (_: Exception) { null }
+
+private fun formatLocalDate(date: Date, pattern: String): String =
+    SimpleDateFormat(pattern, Locale.getDefault()).apply { timeZone = TimeZone.getDefault() }.format(date)
+
 private fun formatKickoffForDevice(utcDate: String): String {
     if (utcDate.isBlank()) return ""
     val patterns = listOf(
@@ -345,7 +359,8 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
     var matches by remember { mutableStateOf<List<LiveMatch>>(emptyList()) }
     var selected by remember { mutableStateOf<LiveMatch?>(null) }
     var filter by remember { mutableStateOf("ALL") }
-    var selectedDateKey by remember { mutableStateOf(SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())) }
+    var deviceTodayKey by remember { mutableStateOf(localDateKey()) }
+    var selectedDateKey by remember { mutableStateOf(localDateKey()) }
     var calendarMonth by remember { mutableStateOf(Calendar.getInstance()) }
     var calendarMatchDates by remember { mutableStateOf<Set<String>>(emptySet()) }
     var calendarLoading by remember { mutableStateOf(false) }
@@ -410,6 +425,23 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         }
     }
 
+    // Keep the device-local day current across midnight while the app remains open.
+    // On a date rollover, follow the new day only if the user was viewing the old
+    // "today"; a deliberately selected historical/future date remains selected.
+    LaunchedEffect(Unit) {
+        var lastLocalDay = localDateKey()
+        while (true) {
+            delay(30_000)
+            val currentLocalDay = localDateKey()
+            if (currentLocalDay != lastLocalDay) {
+                deviceTodayKey = currentLocalDay
+                if (selectedDateKey == lastLocalDay) selectedDateKey = currentLocalDay
+                calendarMonth = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+                lastLocalDay = currentLocalDay
+            }
+        }
+    }
+
     LaunchedEffect(selectedDateKey) { refresh() }
 
     suspend fun loadCalendarDay(dateKey: String) {
@@ -443,8 +475,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
         calendarLoading = true
         val start = (month.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
         val end = (start.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH)) }
-        val range = SimpleDateFormat("yyyyMMdd", Locale.US).format(start.time) + "-" +
-            SimpleDateFormat("yyyyMMdd", Locale.US).format(end.time)
+        val range = localDateKey(start.time) + "-" + localDateKey(end.time)
         calendarMatchDates = withContext(Dispatchers.IO) {
             val executor = Executors.newFixedThreadPool(8)
             try {
@@ -459,7 +490,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                     val parsed = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX", "yyyy-MM-dd'T'HH:mmX").firstNotNullOfOrNull { pattern ->
                                         try { SimpleDateFormat(pattern, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC"); isLenient = false }.parse(raw) } catch (_: Exception) { null }
                                     }
-                                    if (parsed != null) add(SimpleDateFormat("yyyyMMdd", Locale.US).format(parsed))
+                                    if (parsed != null) add(localDateKey(parsed))
                                 }
                             }
                         } catch (_: Exception) { emptySet<String>() }
@@ -516,9 +547,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("LOUSIC FOOTBALL", color = Electric, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-                                Text(SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(
-                                    try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
-                                ), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                Text(formatLocalDate(parseLocalDateKey(selectedDateKey) ?: Date(), "EEE, d MMM"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                             }
                             Surface(color = Color(0xFF12345A), shape = RoundedCornerShape(30.dp)) {
                                 Text("● $liveCount LIVE", Modifier.padding(horizontal = 10.dp, vertical = 7.dp), color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -533,9 +562,9 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                         onHorizontalDrag = { _, amount -> drag += amount },
                                         onDragEnd = {
                                             if (kotlin.math.abs(drag) > 65f) {
-                                                val base = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+                                                val base = parseLocalDateKey(selectedDateKey) ?: Date()
                                                 val next = Calendar.getInstance().apply { time = base; add(Calendar.DAY_OF_YEAR, if (drag < 0f) 1 else -1) }
-                                                selectedDateKey = SimpleDateFormat("yyyyMMdd", Locale.US).format(next.time)
+                                                selectedDateKey = localDateKey(next.time)
                                             }
                                             drag = 0f
                                         }
@@ -544,10 +573,17 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             (-3..3).forEach { offset ->
-                                val base = try { SimpleDateFormat("yyyyMMdd", Locale.US).parse(selectedDateKey) ?: Date() } catch (_: Exception) { Date() }
+                                val base = parseLocalDateKey(selectedDateKey) ?: Date()
                                 val day = Calendar.getInstance().apply { time = base; add(Calendar.DAY_OF_YEAR, offset) }
-                                val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
-                                val label = when (offset) { 0 -> "Today"; 1 -> "Tomorrow"; -1 -> "Yesterday"; else -> SimpleDateFormat("EEE d", Locale.getDefault()).format(day.time) }
+                                val key = localDateKey(day.time)
+                                val tomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+                                val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+                                val label = when (key) {
+                                    deviceTodayKey -> "Today"
+                                    localDateKey(tomorrow.time) -> "Tomorrow"
+                                    localDateKey(yesterday.time) -> "Yesterday"
+                                    else -> formatLocalDate(day.time, "EEE d")
+                                }
                                 Surface(
                                     modifier = Modifier.weight(1f).clickable { selectedDateKey = key },
                                     color = if (key == selectedDateKey) Electric.copy(alpha = .22f) else Panel,
@@ -632,7 +668,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                 }
                                 Text("TODAY", Modifier.clickable {
                                     val today = Calendar.getInstance()
-                                    val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(today.time)
+                                    val key = localDateKey(today.time)
                                     calendarMonth = (today.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, 1) }
                                     selectedDateKey = key
                                     uiScope.launch { loadCalendarDay(key) }
@@ -673,7 +709,7 @@ private fun LousicScoreApp(permissionGranted: Boolean) {
                                                 Box(Modifier.weight(1f).height(39.dp).padding(2.dp), contentAlignment = Alignment.Center) {
                                                     if (number in 1..total) {
                                                         val day = (calendarMonth.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, number) }
-                                                        val key = SimpleDateFormat("yyyyMMdd", Locale.US).format(day.time)
+                                                        val key = localDateKey(day.time)
                                                         val selectedDay = key == selectedDateKey
                                                         Column(Modifier.fillMaxSize().clickable {
                                                             selectedDateKey = key
