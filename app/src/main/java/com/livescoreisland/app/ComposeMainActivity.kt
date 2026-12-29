@@ -385,7 +385,7 @@ private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withCont
     }
 }
 @Composable
-private fun LousicScoreApp(permissionGranted: Boolean) {
+private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
     val hasOverlay = permissionGranted
