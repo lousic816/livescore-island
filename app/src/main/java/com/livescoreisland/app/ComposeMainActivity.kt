@@ -755,48 +755,43 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                                     Text("Loading football fixtures…", Modifier.padding(start = 10.dp), color = InkMuted, fontSize = 11.sp)
                                 }
                             } else {
-                                val groups = visible.groupBy { it.league }.entries.sortedBy { entry ->
-                                    entry.value.filter { it.state == "pre" }.minOfOrNull { kickoffEpoch(it.kickoffUtc) }
-                                        ?: if (entry.value.any { it.state == "in" || it.state == "break" }) Long.MIN_VALUE else Long.MAX_VALUE
-                                }
-                                groups.forEach { (league, fixturesUnsorted) ->
-                                    val fixtures = fixturesUnsorted.sortedWith(compareBy<LiveMatch>(
-                                        { when (it.state) { "in", "break" -> 0; "pre" -> 1; else -> 2 } },
-                                        { if (it.state == "pre") kickoffEpoch(it.kickoffUtc) else Long.MAX_VALUE }
-                                    ))
-                                    Row(Modifier.fillMaxWidth().clickable {
-                                        collapsedLeagues = if (league in collapsedLeagues) collapsedLeagues - league else collapsedLeagues + league
-                                    }.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        val leagueLogo = providerCompetitionLogos[league].orEmpty().ifBlank { staticLeagueLogo(league) }
-                                        if (leagueLogo.isNotBlank()) {
-                                            AsyncImage(model = leagueLogo, imageLoader = logoLoader, contentDescription = "$league logo",
-                                                modifier = Modifier.size(22.dp), contentScale = ContentScale.Fit)
-                                        } else {
-                                            Box(Modifier.size(3.dp, 15.dp).background(Electric, RoundedCornerShape(4.dp)))
+                                val sections = listOf(
+                                    "LIVE NOW" to visible.filter { it.state == "in" || it.state == "break" }
+                                        .sortedWith(compareBy<LiveMatch>({ if (it.state == "in") 0 else 1 }, { it.league }, { it.home })),
+                                    "UPCOMING" to visible.filter { it.state == "pre" }
+                                        .sortedWith(compareBy<LiveMatch>({ kickoffEpoch(it.kickoffUtc) }, { it.league }, { it.home })),
+                                    "FINISHED" to visible.filter { it.state == "post" }
+                                        .sortedWith(compareBy<LiveMatch>({ kickoffEpoch(it.kickoffUtc) }, { it.league }, { it.home })),
+                                    "OTHER FIXTURES" to visible.filter { it.state !in setOf("in", "break", "pre", "post") }
+                                        .sortedWith(compareBy<LiveMatch>({ kickoffEpoch(it.kickoffUtc) }, { it.league }, { it.home }))
+                                )
+                                sections.forEach { (sectionTitle, fixtures) ->
+                                    if (fixtures.isNotEmpty()) {
+                                        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(sectionTitle, Modifier.weight(1f), color = if (sectionTitle == "LIVE NOW") Mint else Electric,
+                                                fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .9.sp)
+                                            Text("${fixtures.size}", color = InkMuted, fontSize = 9.sp)
                                         }
-                                        Text(league, Modifier.padding(start = 8.dp).weight(1f), color = InkMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .7.sp)
-                                        Text("${fixtures.size}", color = InkMuted, fontSize = 9.sp)
-                                        Text(if (league in collapsedLeagues) "＋" else "−", Modifier.padding(start = 8.dp), color = Electric, fontSize = 13.sp)
-                                    }
-                                    if (league !in collapsedLeagues) fixtures.forEach { match ->
-                                        MatchCard(match, match.id in pinned, goalMatch == match.id, goalScale,
-                                            onSelect = { selected = match },
-                                            onPin = {
-                                                if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
-                                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                                                } else {
-                                                    pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
-                                                    context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit().putStringSet("pinned_matches", pinned).apply()
-                                                    val intent = Intent(context, FloatingScoreService::class.java).apply {
-                                                        putExtra("event", match.id); putExtra("league", match.leagueCode)
-                                                        putExtra("home", match.home); putExtra("away", match.away)
-                                                        putExtra("homeLogo", match.homeLogo); putExtra("awayLogo", match.awayLogo)
-                                                        putExtra("score", "${match.homeScore} - ${match.awayScore}")
-                                                        putExtra("status", match.detail); putExtra("kickoffTime", match.kickoffTime); putExtra("fake", false)
+                                        fixtures.forEach { match ->
+                                            MatchCard(match, match.id in pinned, goalMatch == match.id, goalScale,
+                                                onSelect = { selected = match },
+                                                onPin = {
+                                                    if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(context)) {
+                                                        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                                    } else {
+                                                        pinned = if (match.id in pinned) pinned - match.id else pinned + match.id
+                                                        context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).edit().putStringSet("pinned_matches", pinned).apply()
+                                                        val intent = Intent(context, FloatingScoreService::class.java).apply {
+                                                            putExtra("event", match.id); putExtra("league", match.leagueCode)
+                                                            putExtra("home", match.home); putExtra("away", match.away)
+                                                            putExtra("homeLogo", match.homeLogo); putExtra("awayLogo", match.awayLogo)
+                                                            putExtra("score", "${match.homeScore} - ${match.awayScore}")
+                                                            putExtra("status", match.detail); putExtra("kickoffTime", match.kickoffTime); putExtra("fake", false)
+                                                        }
+                                                        if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
                                                     }
-                                                    if (Build.VERSION.SDK_INT >= 26) ContextCompat.startForegroundService(context, intent) else context.startService(intent)
-                                                }
-                                            })
+                                                })
+                                        }
                                     }
                                 }
                                 if (visible.isEmpty()) Text(if (matches.isEmpty()) "No matches available for this date." else "No matches in this filter.", Modifier.fillMaxWidth().padding(30.dp), color = InkMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
