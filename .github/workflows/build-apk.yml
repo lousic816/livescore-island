@@ -43,11 +43,13 @@ jobs:
           LOUSIC_KEYSTORE_PASSWORD: ${{ secrets.LOUSIC_KEYSTORE_PASSWORD }}
         run: |
           test -n "$LOUSIC_KEYSTORE_PASSWORD"
-          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-      - name: Upload signed release APK
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:bundleRelease
+      - name: Upload signed Google Play release bundle and APK
         uses: actions/upload-artifact@v7
         with:
-          name: Lousic-Soccer-Release-APK
-          path: source/app/build/outputs/apk/release/app-release.apk
+          name: Lousic-Football-Play-Release
+          path: |
+            source/app/build/outputs/apk/release/app-release.apk
+            source/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
