@@ -148,6 +148,9 @@ class FloatingScoreService : Service() {
             background = popupBackground()
             elevation = dp(9).toFloat()
         }
+        // Anchor all resize and scale animations to the popup's top-left.
+        root.pivotX = 0f
+        root.pivotY = 0f
         item.view = root
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val prefs = getSharedPreferences("popup_preferences", MODE_PRIVATE)
@@ -259,17 +262,15 @@ class FloatingScoreService : Service() {
         item.params?.let { params ->
             val newWidthPx = dp(desiredWidth)
             if (params.width != newWidthPx) {
-                val oldWidthPx = params.width
-                val screenWidth = resources.displayMetrics.widthPixels
-                // Keep the popup's CENTER fixed through every expand/collapse,
-                // including temporary expansion during goal/period animations.
-                // Only clamp at the screen edge; never animate or snap its position here.
-                val fixedCenterX = params.x + oldWidthPx / 2
+                // Keep the exact top-left screen position on expand/collapse.
+                // Recalculating x from the changing width caused sideways jumps.
                 params.width = newWidthPx
-                params.x = (fixedCenterX - newWidthPx / 2)
-                    .coerceIn(0, (screenWidth - newWidthPx).coerceAtLeast(0))
                 try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
             }
+        }
+        // Clear any residual transform if an event animation was interrupted.
+        root.translationX = 0f
+        root.translationY = 0f
         }
         val live = item.state == "in"
         item.eventBanner?.let { event ->
@@ -651,9 +652,6 @@ class FloatingScoreService : Service() {
                     bannerView?.translationY = -dp(22).toFloat()
                     bannerView?.alpha = 0f
                     bannerView?.animate()?.translationY(0f)?.alpha(1f)?.setDuration(320L)?.start()
-                    root.animate().translationXBy(dp(3).toFloat()).setDuration(45L).withEndAction {
-                        root.animate().translationX(0f).setDuration(90L).start()
-                    }.start()
                 }
                 type.startsWith("var") -> {
                     bannerView?.alpha = 0.45f
