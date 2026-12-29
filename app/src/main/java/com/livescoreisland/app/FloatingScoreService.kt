@@ -259,16 +259,13 @@ class FloatingScoreService : Service() {
             if (params.width != newWidthPx) {
                 val oldWidthPx = params.width
                 val screenWidth = resources.displayMetrics.widthPixels
-                val edgeMargin = dp(5)
-                // Keep the same horizontal anchor when expanding/collapsing.
-                // A popup docked to the right must grow to the left, not drift.
-                val wasRightDocked = params.x + oldWidthPx >= screenWidth - edgeMargin - dp(2)
+                // Keep the popup's CENTER fixed through every expand/collapse,
+                // including temporary expansion during goal/period animations.
+                // Only clamp at the screen edge; never animate or snap its position here.
+                val fixedCenterX = params.x + oldWidthPx / 2
                 params.width = newWidthPx
-                params.x = if (wasRightDocked) {
-                    (screenWidth - newWidthPx - edgeMargin).coerceAtLeast(0)
-                } else {
-                    params.x.coerceIn(0, (screenWidth - newWidthPx).coerceAtLeast(0))
-                }
+                params.x = (fixedCenterX - newWidthPx / 2)
+                    .coerceIn(0, (screenWidth - newWidthPx).coerceAtLeast(0))
                 try { wm.updateViewLayout(root, params) } catch (_: Exception) {}
             }
         }
