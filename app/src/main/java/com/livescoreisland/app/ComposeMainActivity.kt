@@ -571,6 +571,8 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             "POSTPONED" -> match.state == "postponed"
             "CANCELLED" -> match.state == "cancelled"
             "SUSPENDED" -> match.state == "suspended" || match.state == "abandoned"
+            "DELAYED" -> match.state == "delayed"
+            "OTHER" -> match.state == "unknown"
             "PINNED" -> match.id in pinned
             else -> true
         }) && (query.isBlank() || match.home.contains(query, true) || match.away.contains(query, true) || match.league.contains(query, true))
@@ -657,7 +659,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                             Text("15 SEC", color = InkMuted, fontSize = 8.sp)
                         }
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "POSTPONED", "CANCELLED", "SUSPENDED", "PINNED").forEach { option ->
+                            listOf("ALL", "LIVE", "UPCOMING", "FINISHED", "POSTPONED", "CANCELLED", "SUSPENDED", "DELAYED", "OTHER", "PINNED").forEach { option ->
                                 FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 9.sp, fontWeight = FontWeight.Bold) },
                                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Electric.copy(alpha = .22f), selectedLabelColor = Color.White, labelColor = InkMuted))
                             }
