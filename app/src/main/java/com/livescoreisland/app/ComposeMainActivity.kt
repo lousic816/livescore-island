@@ -196,19 +196,40 @@ private fun formatKickoffForDevice(utcDate: String): String {
 private fun fetchEspnJson(url: String): JSONObject {
     var connection: HttpURLConnection? = null
     try {
-        connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 7000
-            readTimeout = 9000
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
-            setRequestProperty("Referer", "https://www.espn.com/")
+        val upstream = URL(url)
+        require(upstream.host == "site.api.espn.com" &&
+            upstream.path.startsWith("/apis/site/v2/sports/soccer/")) {
+            "Unsupported football data endpoint"
         }
+        val target = upstream.path + (upstream.query?.let { "?$it" } ?: "")
+        val execution = JSONObject()
+            .put("body", JSONObject().put("target", target).toString())
+            .put("async", false)
+            .put("path", "/")
+            .put("method", "POST")
+            .put("headers", JSONObject().put("content-type", "application/json"))
+
+        connection = (URL("https://cloud.appwrite.io/v1/functions/lousic-football-api/executions").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 7000
+            readTimeout = 16000
+            doOutput = true
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("X-Appwrite-Project", "6b290898000fb1a817c8")
+        }
+        connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(execution.toString()) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
         val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (status !in 200..299) throw IllegalStateException("ESPN returned HTTP $status")
-        return JSONObject(body)
+        if (status !in 200..299) throw IllegalStateException("Lousic football backend returned HTTP $status")
+        val result = JSONObject(body)
+        val functionStatus = result.optInt("responseStatusCode", 200)
+        val responseBody = result.optString("responseBody")
+        if (functionStatus !in 200..299 || responseBody.isBlank()) {
+            throw IllegalStateException("Football data is temporarily unavailable (HTTP $functionStatus)")
+        }
+        return JSONObject(responseBody)
     } finally {
         connection?.disconnect()
     }
