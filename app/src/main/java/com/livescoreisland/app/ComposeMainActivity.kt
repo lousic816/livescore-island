@@ -489,7 +489,7 @@ private fun parseEspnMatches(root: JSONObject): List<LiveMatch> {
             kickoffMillis != Long.MAX_VALUE && kickoffMillis > System.currentTimeMillis() + 90_000L
         ) "pre" else periodAdjustedState
         // Never leave a finished match displaying an old 90+N clock or stale half-time text.
-        val detail = if (state == "in" && period >= 2 &&
+        val detail = if (state == "in" &&
             (providerDetail.contains("half-time", true) || providerDetail.contains("halftime", true) || providerDetail.equals("HT", true))) {
             "LIVE"
         } else if (state == "post") {
