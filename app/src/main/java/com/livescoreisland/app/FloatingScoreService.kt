@@ -674,14 +674,33 @@ class FloatingScoreService : Service() {
                 var conn: HttpURLConnection? = null
                 try {
                     val espnEventId = item.id.removePrefix("espn:")
-                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/${item.league}/summary?event=$espnEventId"
-                    conn = URL(url).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 6000
-                    conn.readTimeout = 7000
-                    conn.setRequestProperty("Cache-Control", "no-cache")
-                    conn.setRequestProperty("Pragma", "no-cache")
-                    conn.setRequestProperty("User-Agent", "LousicLivescore/2.2 Android")
-                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val target = "/apis/site/v2/sports/soccer/${item.league}/summary?event=$espnEventId"
+                    val execution = JSONObject()
+                        .put("body", JSONObject().put("target", target).toString())
+                        .put("async", false)
+                        .put("path", "/")
+                        .put("method", "POST")
+                        .put("headers", JSONObject().put("content-type", "application/json"))
+                    conn = URL("https://cloud.appwrite.io/v1/functions/lousic-football-api/executions").openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 7000
+                    conn.readTimeout = 16000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Accept", "application/json")
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.setRequestProperty("X-Appwrite-Project", "6b290898000fb1a817c8")
+                    conn.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(execution.toString()) }
+                    val httpStatus = conn.responseCode
+                    val responseStream = if (httpStatus in 200..299) conn.inputStream else conn.errorStream
+                    val envelopeText = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (httpStatus !in 200..299) throw IllegalStateException("Football backend HTTP $httpStatus")
+                    val envelope = JSONObject(envelopeText)
+                    val providerStatus = envelope.optInt("responseStatusCode", 200)
+                    val providerBody = envelope.optString("responseBody")
+                    if (providerStatus !in 200..299 || providerBody.isBlank()) {
+                        throw IllegalStateException("Football provider HTTP $providerStatus")
+                    }
+                    val json = JSONObject(providerBody)
                     val comp = json.optJSONObject("header")?.optJSONArray("competitions")?.optJSONObject(0)
                     val teams = comp?.optJSONArray("competitors")
                     if (teams != null) {
