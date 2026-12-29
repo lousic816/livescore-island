@@ -446,33 +446,15 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
             previousScores = result.associate { it.id to "${it.homeScore}-${it.awayScore}" }
             // Resolve missing crests from the free, cached logo feed. This request goes
             // through Appwrite only; the Android app never calls third-party logo APIs.
-            val logoEnriched = try {
-                withContext(Dispatchers.IO) {
-                    val teamNames = result.flatMap { listOf(it.home, it.away) }.distinct().take(40)
-                    val leagueNames = result.map { it.league }.distinct().take(30)
-                    val root = fetchLousicFeed("logos", mapOf(
-                        "teams" to teamNames.joinToString("|"),
-                        "leagues" to leagueNames.joinToString("|")
-                    ))
-                    val data = root.optJSONObject("data") ?: JSONObject()
-                    val teams = data.optJSONObject("teams") ?: JSONObject()
-                    val leagues = data.optJSONObject("competitions") ?: JSONObject()
-                    val enriched = result.map { match ->
-                        val homeRemote = teams.optString(normalizeLogoLookup(match.home))
-                        val awayRemote = teams.optString(normalizeLogoLookup(match.away))
-                        val leagueRemote = leagues.optString(normalizeLogoLookup(match.league))
-                        match.copy(
-                            homeLogo = match.homeLogo.ifBlank { homeRemote.ifBlank { staticTeamLogo(match.home) } },
-                            awayLogo = match.awayLogo.ifBlank { awayRemote.ifBlank { staticTeamLogo(match.away) } },
-                            leagueLogo = match.leagueLogo.ifBlank { leagueRemote.ifBlank { staticLeagueLogo(match.league) } }
-                        )
-                    }
-                    providerCompetitionLogos = providerCompetitionLogos + enriched
-                        .filter { it.leagueLogo.startsWith("https://") || it.leagueLogo.startsWith("http://") }
-                        .associate { it.league to it.leagueLogo }
-                    enriched
-                }
-            } catch (_: Exception) { result }
+            // Static SVG catalogue fallback: no additional API request, no API key,
+            // and no dependency on the failing Appwrite/ESPN logo lookup.
+            val logoEnriched = result.map { match ->
+                match.copy(
+                    homeLogo = match.homeLogo.ifBlank { staticTeamLogo(match.home) },
+                    awayLogo = match.awayLogo.ifBlank { staticTeamLogo(match.away) },
+                    leagueLogo = match.leagueLogo.ifBlank { staticLeagueLogo(match.league) }
+                )
+            }
             matches = logoEnriched
             val discoveredLogos = logoEnriched.filter { it.leagueLogo.startsWith("https://") || it.leagueLogo.startsWith("http://") }.associate { it.league to it.leagueLogo }
             if (discoveredLogos.isNotEmpty()) providerCompetitionLogos = providerCompetitionLogos + discoveredLogos
@@ -495,7 +477,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
 
     LaunchedEffect(Unit) {
         competitionsLoading = true
-        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); val logo = row.optString("logo").ifBlank { row.optString("logo_url").ifBlank { row.optString("icon") } }; if (id.isNotBlank() && name.isNotBlank()) { if (logo.startsWith("https://") || logo.startsWith("http://")) providerCompetitionLogos = providerCompetitionLogos + (name to logo); id to name } else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
+        providerCompetitions = withContext(Dispatchers.IO) { try { val root = fetchLousicFeed("competitions"); val rows = root.optJSONObject("data")?.optJSONArray("competitions") ?: org.json.JSONArray(); (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row -> val id = row.optString("id"); val name = row.optString("name"); val logo = row.optString("logo").ifBlank { row.optString("logo_url").ifBlank { row.optString("icon").ifBlank { staticLeagueLogo(name) } } }; if (id.isNotBlank() && name.isNotBlank()) { if (logo.startsWith("https://") || logo.startsWith("http://")) providerCompetitionLogos = providerCompetitionLogos + (name to logo); id to name } else null } }.sortedBy { it.second } } catch (_: Exception) { emptyList() } }
         competitionsLoading = false
         while (true) {
             refresh()
