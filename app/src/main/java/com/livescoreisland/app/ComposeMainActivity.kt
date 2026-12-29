@@ -61,7 +61,7 @@ private val InkMuted = Color(0xFF9BB0C8)
 private data class LiveMatch(
     val id: String, val leagueCode: String, val league: String,
     val home: String, val away: String, val homeScore: Int, val awayScore: Int,
-    val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffTime: String,
+    val detail: String, val state: String, val homeLogo: String, val awayLogo: String, val kickoffUtc: String, val kickoffTime: String,
     val espnLinks: List<EspnLink>
 )
 
@@ -295,7 +295,7 @@ private fun parseEspnMatches(root: JSONObject, leagueCode: String, leagueName: S
                 a.optString("score").toIntOrNull() ?: 0,
                 detail, state,
                 homeTeam.optString("logo"), awayTeam.optString("logo"),
-                formatKickoffForDevice(event.optString("date")),
+                event.optString("date"), formatKickoffForDevice(event.optString("date")),
                 (collectEspnLinks(event) + collectEspnLinks(root.optJSONArray("leagues")))
                     .distinctBy { it.url }
             )
