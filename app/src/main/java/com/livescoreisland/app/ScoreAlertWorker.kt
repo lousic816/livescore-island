@@ -20,14 +20,34 @@ class ScoreAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
         if (followed.isEmpty() || !NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return Result.success()
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard").openConnection() as HttpURLConnection).apply {
+            val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val query = "feed=daily&date=" + java.net.URLEncoder.encode(date, "UTF-8")
+            val execution = JSONObject()
+                .put("body", "")
+                .put("async", false)
+                .put("path", "/?$query")
+                .put("method", "GET")
+                .put("headers", JSONObject().put("content-type", "application/json"))
+            connection = (URL("https://cloud.appwrite.io/v1/functions/lousic-live-scores/executions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
                 connectTimeout = 7000
-                readTimeout = 9000
+                readTimeout = 16000
+                doOutput = true
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "LousicLivescore/1.3")
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("X-Appwrite-Project", "6b327cb4003d4b559d21")
             }
-            val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            val events = root.optJSONArray("events") ?: JSONArray()
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(execution.toString()) }
+            val httpStatus = connection.responseCode
+            val envelopeText = (if (httpStatus in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (httpStatus !in 200..299) throw IllegalStateException("Football backend HTTP $httpStatus")
+            val envelope = JSONObject(envelopeText)
+            val providerStatus = envelope.optInt("responseStatusCode", 200)
+            val responseBody = envelope.optString("responseBody")
+            if (providerStatus !in 200..299 || responseBody.isBlank()) throw IllegalStateException("Football feed HTTP $providerStatus")
+            val root = JSONObject(responseBody)
+            val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: JSONArray()
             val old = JSONArray(prefs.getString("cached_matches", "[]") ?: "[]")
             val oldScores = HashMap<String, String>()
             val oldItems = HashMap<String, JSONObject>()
@@ -41,29 +61,32 @@ class ScoreAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
             if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Followed team score alerts", NotificationManager.IMPORTANCE_DEFAULT)
             )
-            for (i in 0 until events.length()) {
-                val event = events.optJSONObject(i) ?: continue
+            for (i in 0 until summaries.length()) {
+                val summary = summaries.optJSONObject(i) ?: continue
+                val event = summary.optJSONObject("sport_event") ?: continue
                 val id = event.optString("id")
-                val competition = event.optJSONArray("competitions")?.optJSONObject(0) ?: continue
-                val competitors = competition.optJSONArray("competitors") ?: continue
-                var home = ""; var away = ""; var homeScore = ""; var awayScore = ""
+                val competitors = event.optJSONArray("competitors") ?: continue
+                val status = summary.optJSONObject("sport_event_status") ?: JSONObject()
+                var home = ""; var away = ""
                 for (j in 0 until competitors.length()) {
-                    val teamItem = competitors.optJSONObject(j) ?: continue
-                    val name = teamItem.optJSONObject("team")?.optString("displayName").orEmpty()
-                    if (teamItem.optString("homeAway") == "home") {
-                        home = name; homeScore = teamItem.optString("score")
-                    } else {
-                        away = name; awayScore = teamItem.optString("score")
+                    val team = competitors.optJSONObject(j) ?: continue
+                    when (team.optString("qualifier")) {
+                        "home" -> home = team.optString("name")
+                        "away" -> away = team.optString("name")
                     }
                 }
-                if (home.isBlank() || away.isBlank()) continue
-                val status = competition.optJSONObject("status")?.optJSONObject("type")
+                if (id.isBlank() || home.isBlank() || away.isBlank()) continue
+                val homeScore = status.optInt("home_score", 0).toString()
+                val awayScore = status.optInt("away_score", 0).toString()
+                val detail = status.optString("detail").ifBlank { status.optString("status") }
+                val state = status.optString("status")
                 val scoreKey = "$homeScore-$awayScore"
                 fresh.put(JSONObject().apply {
                     put("id", id); put("league", "all"); put("home", home); put("away", away)
-                    put("homeLogo", oldItems[id]?.optString("homeLogo").orEmpty()); put("awayLogo", oldItems[id]?.optString("awayLogo").orEmpty()); put("homeScore", homeScore)
-                    put("awayScore", awayScore); put("detail", status?.optString("shortDetail").orEmpty())
-                    put("state", status?.optString("state").orEmpty())
+                    put("homeLogo", oldItems[id]?.optString("homeLogo").orEmpty())
+                    put("awayLogo", oldItems[id]?.optString("awayLogo").orEmpty())
+                    put("homeScore", homeScore); put("awayScore", awayScore)
+                    put("detail", detail); put("state", state)
                 })
                 val isFollowed = followed.any { it.equals(home, true) || it.equals(away, true) }
                 val previous = oldScores[id]
@@ -73,7 +96,7 @@ class ScoreAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         .setSmallIcon(android.R.drawable.ic_media_play)
                         .setContentTitle("Followed team score update")
                         .setContentText(score)
-                        .setStyle(NotificationCompat.BigTextStyle().bigText("$score • ${status?.optString("shortDetail").orEmpty()}"))
+                        .setStyle(NotificationCompat.BigTextStyle().bigText("$score • $detail"))
                         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                         .setAutoCancel(true)
                         .build()
