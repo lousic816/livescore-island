@@ -226,9 +226,11 @@ internal fun normalizeProviderMatchState(rawStatus: String, detail: String, comp
         raw.contains("suspend") || labels.contains("suspend") -> "suspended"
         raw.contains("abandon") || labels.contains("abandon") -> "abandoned"
         raw.contains("delay") || labels.contains("delay") -> "delayed"
+        // ESPN's live state is authoritative when its human-readable label is stale.
+        raw in setOf("in_progress", "live", "in") -> "in"
         raw in setOf("halftime", "half_time", "break") || labels.contains("half-time") ||
             labels.contains("halftime") || labels == "ht" -> "break"
-        raw in setOf("in_progress", "live", "in") || labels == "live" || labels.contains("in progress") -> "in"
+        labels == "live" || labels.contains("in progress") -> "in"
         raw in setOf("not_started", "scheduled", "pre") || labels.contains("scheduled") ||
             labels.contains("not started") -> "pre"
         else -> "unknown"
