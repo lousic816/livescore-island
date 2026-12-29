@@ -305,12 +305,12 @@ class FloatingScoreService : Service() {
                 gravity = Gravity.CENTER
                 setPadding(dp(2), 0, dp(2), 0)
             }
-            compact.addView(crestView(item.homeLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
+            compact.addView(crestView(item.homeLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.home) }), LinearLayout.LayoutParams(dp(20), dp(20)))
             compact.addView(label(item.homeScore + " – " + item.awayScore, 14f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
             }, LinearLayout.LayoutParams(0, dp(22), 1f))
-            compact.addView(crestView(item.awayLogo), LinearLayout.LayoutParams(dp(20), dp(20)))
+            compact.addView(crestView(item.awayLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.away) }), LinearLayout.LayoutParams(dp(20), dp(20)))
             root.addView(compact)
         } else {
             val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -328,12 +328,12 @@ class FloatingScoreService : Service() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), dp(11), dp(4), dp(11))
             }
-            matchRow.addView(teamBlock(item.home, item.homeLogo), LinearLayout.LayoutParams(0, dp(92), 1f))
+            matchRow.addView(teamBlock(item.home, item.homeLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.home) }), LinearLayout.LayoutParams(0, dp(92), 1f))
             matchRow.addView(label(item.homeScore + " : " + item.awayScore, 27f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
             })
-            matchRow.addView(teamBlock(item.away, item.awayLogo), LinearLayout.LayoutParams(0, dp(92), 1f))
+            matchRow.addView(teamBlock(item.away, item.awayLogo.ifBlank { TeamLogoCatalog.resolve(this@FloatingScoreService, item.away) }), LinearLayout.LayoutParams(0, dp(92), 1f))
             root.addView(matchRow)
             val separator = View(this).apply { setBackgroundColor(0xFF24486D.toInt()) }
             root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)))
