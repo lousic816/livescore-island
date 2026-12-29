@@ -289,12 +289,7 @@ private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
         val id = event.optString("id")
         if (id.isBlank()) continue
         val startTime = event.optString("start_time")
-        val links = mutableListOf<EspnLink>()
-        val espnId = item.optString("espn_id")
-        if (espnId.isNotBlank()) {
-            val league = item.optString("espn_league", "all")
-            links.add(EspnLink("Match on ESPN", "https://www.espn.com/soccer/match?gameId=$espnId"))
-        }
+        val links = emptyList<EspnLink>()
         result.add(LiveMatch(
             id, id, competition.optString("name").ifBlank { "FOOTBALL" },
             h.optString("name", "Home"), a.optString("name", "Away"),
