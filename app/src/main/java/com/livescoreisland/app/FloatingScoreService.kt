@@ -482,10 +482,15 @@ class FloatingScoreService : Service() {
     }
 
     private fun stateFrom(detail: String, fallback: String): String {
-        val d=detail.lowercase()
+        val d=detail.trim().lowercase()
         return when {
-            d.contains("full") || d == "ft" -> "post"
+            d.contains("full") || d == "ft" || d.contains("final") || d.contains("finished") ||
+                d.contains("ended") || d.contains("completed") || d.contains("after extra time") ||
+                d.contains("after penalties") || d == "aet" || d == "a.p." -> "post"
             d.contains("half") || d == "ht" -> "break"
+            d.contains("postpon") -> "postponed"
+            d.contains("cancel") -> "cancelled"
+            d.contains("suspend") -> "suspended"
             d.contains("scheduled") || d.contains("not started") -> "pre"
             d.contains("live") || d.contains("1st") || d.contains("2nd") || Regex("\\d+['′]").containsMatchIn(d) -> "in"
             else -> fallback
@@ -755,23 +760,20 @@ class FloatingScoreService : Service() {
                             }
                         }
                         val rawStatus = status.optString("status", status.optString("match_status", "")).lowercase()
-                        newState = when (rawStatus) {
-                            "in_progress" -> "in"
-                            "halftime" -> "break"
-                            "finished" -> "post"
-                            "postponed" -> "postponed"
-                            "cancelled" -> "cancelled"
-                            "suspended" -> "suspended"
-                            "delayed" -> "delayed"
-                            "not_started" -> "pre"
-                            else -> null
-                        }
-                        newDetail = status.optString("detail").takeIf { it.isNotBlank() } ?: when (rawStatus) {
-                            "in_progress" -> "LIVE"
-                            "halftime" -> "HALF-TIME"
-                            "finished" -> "FT"
-                            "postponed" -> "POSTPONED"
-                            "cancelled" -> "CANCELLED"
+                        val providerDetail = status.optString("detail")
+                        val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
+                        newState = normalizeProviderMatchState(rawStatus, providerDetail, completed)
+                            .takeIf { it != "unknown" }
+                        newDetail = when {
+                            newState == "post" && !(providerDetail.contains("full", true) ||
+                                providerDetail.equals("FT", true) || providerDetail.contains("final", true) ||
+                                providerDetail.contains("extra time", true) || providerDetail.contains("penalt", true)) -> "FULL TIME"
+                            providerDetail.isNotBlank() -> providerDetail
+                            newState == "in" -> "LIVE"
+                            newState == "break" -> "HALF-TIME"
+                            newState == "post" -> "FT"
+                            newState == "postponed" -> "POSTPONED"
+                            newState == "cancelled" -> "CANCELLED"
                             else -> null
                         }
                         newPeriod = status.optInt("period", 0).takeIf { it > 0 }
