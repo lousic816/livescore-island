@@ -90,7 +90,7 @@ class LocalDateBehaviourTest {
     fun providerFinishedVariantsOverrideLiveState() {
         listOf("finished", "completed", "ended", "closed", "after_extra_time", "after_penalties", "final")
             .forEach { status ->
-                assertEquals(status, "post", normalizeProviderMatchState(status, "90+16'"))
+                assertEquals("post", normalizeProviderMatchState(status, "90+16'"))
             }
         assertEquals("post", normalizeProviderMatchState("in_progress", "90+16'", true))
         assertEquals("in", normalizeProviderMatchState("in_progress", "90+16'"))
