@@ -193,16 +193,17 @@ internal fun normalizeEspnMatchState(rawState: String, rawDetail: String, rawNam
     val state = rawState.trim().lowercase()
     val labels = "${rawDetail.trim()} ${rawName.trim()}".lowercase()
     return when {
-        // Terminal provider signals must win over a stale "in" state or live clock.
-        completed || state in setOf("post", "finished", "complete", "completed", "ended", "final") ||
-            labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
-            labels.contains("status_final") || labels == "ft" || labels.contains("after extra time") ||
-            labels.contains("after penalties") || labels == "aet" || labels == "a.p." -> "post"
+        // Explicit non-play outcomes take priority over the generic ESPN "post" state.
         labels.contains("postpon") -> "postponed"
         labels.contains("cancel") -> "cancelled"
         labels.contains("suspend") -> "suspended"
         labels.contains("abandon") -> "abandoned"
         labels.contains("delay") -> "delayed"
+        // Confirmed full-time signals override stale live states and clocks.
+        completed || state in setOf("post", "finished", "complete", "completed", "ended", "final") ||
+            labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
+            labels.contains("status_final") || labels == "ft" || labels.contains("after extra time") ||
+            labels.contains("after penalties") || labels == "aet" || labels == "a.p." -> "post"
         labels.contains("half-time") || labels.contains("halftime") || labels == "ht" ||
             state in setOf("halftime", "half_time", "break") -> "break"
         state == "in" || labels.contains("in progress") || labels.contains("live") -> "in"
