@@ -454,11 +454,13 @@ private fun staticLeagueLogo(name: String, competitionCode: String = ""): String
 private fun logoImageLoader(context: android.content.Context): ImageLoader =
     ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build()
 
-private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
+private fun parseEspnMatches(root: JSONObject): List<LiveMatch> {
     val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: return emptyList()
     val result = mutableListOf<LiveMatch>()
     for (i in 0 until summaries.length()) {
         val item = summaries.optJSONObject(i) ?: continue
+        // ESPN is the sole match-data source. Ignore any legacy cached/provider rows.
+        if (!item.optString("provider").equals("ESPN", ignoreCase = true)) continue
         val event = item.optJSONObject("sport_event") ?: continue
         val competitors = event.optJSONArray("competitors") ?: continue
         var home: JSONObject? = null
@@ -487,12 +489,13 @@ private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
         val context = event.optJSONObject("sport_event_context") ?: JSONObject()
         val competition = context.optJSONObject("competition") ?: JSONObject()
         val id = event.optString("id")
-        if (id.isBlank()) continue
+        if (!id.startsWith("espn:")) continue
+        val competitionId = competition.optString("id").removePrefix("espn:").ifBlank { "all" }
         val competitionLogo = competition.optString("logo").ifBlank { competition.optString("logo_url") }
         val startTime = event.optString("start_time")
         val links = emptyList<EspnLink>()
         result.add(LiveMatch(
-            id, id, competition.optString("name").ifBlank { "FOOTBALL" }, competitionLogo,
+            id, competitionId, competition.optString("name").ifBlank { "FOOTBALL" }, competitionLogo,
             h.optString("name", "Home"), a.optString("name", "Away"),
             status.optInt("home_score", 0), status.optInt("away_score", 0),
             detail, state, h.optString("logo"), a.optString("logo"),
@@ -508,18 +511,14 @@ private fun parseProviderMatches(root: JSONObject): List<LiveMatch> {
 
 private suspend fun loadLiveMatches(dateKey: String): List<LiveMatch> = withContext(Dispatchers.IO) {
     val date = if (dateKey.length == 8) "${dateKey.substring(0,4)}-${dateKey.substring(4,6)}-${dateKey.substring(6,8)}" else dateKey
-    parseProviderMatches(fetchLousicFeed("daily", mapOf("date" to date)))
+    parseEspnMatches(fetchLousicFeed("daily", mapOf("date" to date)))
 }
 
 private suspend fun fetchMatchDetails(match: LiveMatch): MatchDetails = withContext(Dispatchers.IO) {
     try {
-        val isGoalMatch = match.id.startsWith("goal:")
-        val isSportradarMatch = match.id.startsWith("sr:")
-        if (!isGoalMatch && !isSportradarMatch && !match.id.startsWith("espn:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
-        val params = when {
-            isGoalMatch || isSportradarMatch -> mapOf("matchId" to match.id)
-            else -> mapOf("matchId" to match.id, "league" to match.leagueCode.removePrefix("espn:"))
-        }
+        // Match centre requests are ESPN-only; reject legacy Goal/Sportradar IDs.
+        if (!match.id.startsWith("espn:")) return@withContext MatchDetails(emptyList(), match.espnLinks, emptyList())
+        val params = mapOf("matchId" to match.id, "league" to match.leagueCode)
         val root = fetchLousicFeed("match", params)
         val data = root.optJSONObject("data") ?: JSONObject()
         val timeline = data.optJSONArray("timeline") ?: data.optJSONArray("events") ?: org.json.JSONArray()
@@ -574,8 +573,8 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     suspend fun refresh() {
         if (refreshing) return
         refreshing = true
-        val result = try { loadLiveMatches(selectedDateKey) } catch (_: Exception) { emptyList() }
-        if (result.isNotEmpty()) {
+        val result = try { loadLiveMatches(selectedDateKey) } catch (_: Exception) { null }
+        if (result != null) {
             // Only an increase in the combined score is a goal. Score corrections
             // must update immediately without playing a false goal animation.
             val changed = result.firstOrNull { m ->
@@ -610,10 +609,18 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                 }
             }
             error = null
-        } else if (matches.isEmpty()) {
-            error = "Could not connect to live football data. Check your internet and try again."
         } else {
-            error = "Connection interrupted • showing the last available scores"
+            // Never keep stale matches marked LIVE when ESPN cannot refresh.
+            // Preserve scores, but remove the live state/clock until ESPN confirms it again.
+            matches = matches.map { match ->
+                if (match.state == "in" || match.state == "break") match.copy(
+                    detail = "ESPN UPDATE UNAVAILABLE",
+                    state = "unknown"
+                ) else match
+            }
+            error = if (matches.isEmpty())
+                "Could not connect to ESPN. Check your internet and try again."
+            else "ESPN connection interrupted • live status paused until the next update"
         }
         loading = false
         refreshing = false
