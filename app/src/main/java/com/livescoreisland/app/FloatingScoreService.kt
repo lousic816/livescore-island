@@ -56,7 +56,8 @@ class FloatingScoreService : Service() {
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
         val scorers: MutableList<String> = mutableListOf(),
-        var eventBaselineLoaded: Boolean = false, var statusBaselineLoaded: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
+        var eventBaselineLoaded: Boolean = false, var statusBaselineLoaded: Boolean = false,
+        var secondHalfStarted: Boolean = false, val seenEventIds: MutableSet<String> = mutableSetOf()
     )
 
     override fun onCreate() {
@@ -795,36 +796,43 @@ class FloatingScoreService : Service() {
                             val previousDetail = item.detail.lowercase()
                             val previousState = item.state
                             val incomingDetail = newDetail?.lowercase().orEmpty()
+                            val wasHalf = previousState == "break" || previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
+                            val liveState = newState?.lowercase() in setOf("in", "live", "in_progress")
+                            val incomingMinute = parseMinute(newDetail.orEmpty())
+                            val incomingIsHalf = incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
+                                newState?.lowercase() in setOf("halftime", "half_time", "break")
+                            val isHalf = !liveState && incomingIsHalf
+                            val isSecondHalf = wasHalf && !isHalf &&
+                                (liveState || newPeriod?.let { it >= 2 } == true ||
+                                 incomingDetail.contains("2nd") || incomingDetail.contains("second half") || incomingMinute > 45)
+                            // Once ESPN has confirmed period two / resumed play, a cached HT response
+                            // must not roll the overlay back into the break.
+                            if (newPeriod?.let { it >= 2 } == true || isSecondHalf ||
+                                (liveState && (wasHalf || incomingMinute > 45))) {
+                                item.secondHalfStarted = true
+                            }
                             if (!item.statusBaselineLoaded) {
                                 item.statusBaselineLoaded = true
                             } else if (incomingDetail.isNotBlank() || newState != null) {
-                                val wasHalf = previousState == "break" || previousDetail.contains("half-time") || previousDetail.contains("halftime") || previousDetail == "ht"
-                                val liveState = newState?.lowercase() in setOf("in", "live", "in_progress")
-                                val isHalf = !liveState && (incomingDetail.contains("half-time") || incomingDetail.contains("halftime") || incomingDetail == "ht" ||
-                                    newState?.lowercase() in setOf("halftime", "half_time", "break"))
                                 val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
-                                val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" ||
+                                val isFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" ||
                                     newState?.lowercase() in setOf("post", "final", "completed")
-                                val incomingMinute = parseMinute(newDetail.orEmpty())
-                                val isSecondHalf = wasHalf && !isHalf &&
-                                    (newState?.lowercase() in setOf("in", "live") ||
-                                     incomingDetail.contains("2nd") || incomingDetail.contains("second half") || incomingMinute > 45)
-                                if (isHalf && !wasHalf) detectedStatusEvent = "halftime"
+                                if (isHalf && !wasHalf && !item.secondHalfStarted) detectedStatusEvent = "halftime"
                                 else if (isSecondHalf) detectedStatusEvent = "secondhalf"
                                 else if (isFull && !wasFull) detectedStatusEvent = "fulltime"
                             }
                             item.homeScore = newHome ?: item.homeScore
                             item.awayScore = newAway ?: item.awayScore
-                            item.detail = newDetail ?: item.detail
                             item.clockPeriod = newPeriod ?: item.clockPeriod
+                            val staleHalfAfterRestart = item.secondHalfStarted && incomingIsHalf
+                            if (newDetail != null && !staleHalfAfterRestart) item.detail = newDetail
                             item.state = when {
                                 detectedStatusEvent == "halftime" -> "break"
                                 detectedStatusEvent == "secondhalf" -> "in"
                                 // A live ESPN state outranks a stale "HALF-TIME" display label.
-                                newState?.lowercase() in setOf("in", "live", "in_progress") -> "in"
-                                newDetail?.lowercase()?.let {
-                                    it.contains("half-time") || it.contains("halftime") || it == "ht"
-                                } == true || newState?.lowercase() in setOf("halftime", "half_time", "break") -> "break"
+                                liveState -> "in"
+                                staleHalfAfterRestart -> "in"
+                                incomingIsHalf -> "break"
                                 else -> newState ?: stateFrom(item.detail, item.state)
                             }
                             val minute = parseMinute(item.detail)
