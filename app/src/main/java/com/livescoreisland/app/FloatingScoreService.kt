@@ -815,7 +815,7 @@ class FloatingScoreService : Service() {
                                 item.statusBaselineLoaded = true
                             } else if (incomingDetail.isNotBlank() || newState != null) {
                                 val wasFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" || previousState == "post"
-                                val isFull = previousDetail.contains("full-time") || previousDetail.contains("fulltime") || previousDetail == "ft" ||
+                                val isFull = incomingDetail.contains("full-time") || incomingDetail.contains("fulltime") || incomingDetail == "ft" ||
                                     newState?.lowercase() in setOf("post", "final", "completed")
                                 if (isHalf && !wasHalf && !item.secondHalfStarted) detectedStatusEvent = "halftime"
                                 else if (isSecondHalf) detectedStatusEvent = "secondhalf"
