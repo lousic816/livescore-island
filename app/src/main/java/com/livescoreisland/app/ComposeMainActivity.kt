@@ -383,7 +383,42 @@ private fun staticLeagueLogo(name: String, competitionCode: String = ""): String
         code == "sa.1" || "saudiproleague" in key -> "saudi-arabia/Saudi_Professional_League.svg"
         else -> null
     }
-    return domestic?.let { "$LOGO_CDN/$it" }.orEmpty()
+    if (domestic != null) return "$LOGO_CDN/$domestic"
+
+    val federation = when {
+        code.startsWith("uefa.") -> "UEFA.svg"
+        code.startsWith("conmebol.") -> "CONMEBOL.svg"
+        code.startsWith("caf.") -> "CAF.svg"
+        code.startsWith("afc.") -> "AFC.svg"
+        code.startsWith("concacaf.") -> "Concacaf.svg"
+        code.startsWith("ofc.") -> "OFC.svg"
+        else -> null
+    }
+    if (federation != null) return "$LOGO_CDN/tournaments/$federation"
+
+    // Country flag fallback ensures lesser-known domestic competitions still
+    // have a real visual badge when the provider has no competition crest.
+    val flag = when {
+        code.startsWith("eng.") -> "gb-eng"
+        code.startsWith("sco.") -> "gb-sct"
+        code.startsWith("esp.") -> "es"
+        code.startsWith("ita.") -> "it"
+        code.startsWith("ger.") -> "de"
+        code.startsWith("fra.") -> "fr"
+        code.startsWith("ned.") -> "nl"
+        code.startsWith("por.") -> "pt"
+        code.startsWith("tur.") -> "tr"
+        code.startsWith("aus.") -> "au"
+        code.startsWith("jpn.") -> "jp"
+        code.startsWith("bra.") -> "br"
+        code.startsWith("arg.") -> "ar"
+        code.startsWith("usa.") -> "us"
+        code.startsWith("rsa.") -> "za"
+        code.startsWith("sa.") -> "sa"
+        code.startsWith("mex.") -> "mx"
+        else -> null
+    }
+    return flag?.let { "https://flagcdn.com/w80/$it.png" }.orEmpty()
 }
 
 private fun logoImageLoader(context: android.content.Context): ImageLoader =
