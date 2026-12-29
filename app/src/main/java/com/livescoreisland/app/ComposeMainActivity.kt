@@ -279,25 +279,52 @@ private const val LOGO_CDN = "https://raw.githubusercontent.com/JoseArroyave/foo
 
 private fun staticTeamLogo(name: String): String {
     val key = normalizeLogoLookup(name)
-    val england = mapOf(
-        "arsenal" to "Arsenal.svg", "astonvilla" to "Aston_Villa.svg",
-        "bournemouth" to "Bournemouth.svg", "brentford" to "Brentford.svg",
-        "brighton" to "Brighton.svg", "brightonandhovealbion" to "Brighton.svg",
-        "burnley" to "Burnley.svg", "chelsea" to "Chelsea.svg",
-        "crystalpalace" to "Crystal_Palace.svg", "everton" to "Everton.svg",
-        "fulham" to "Fulham.svg", "ipswichtown" to "Ipswich.svg",
-        "leicester" to "Leicester.svg", "leicestercity" to "Leicester.svg",
-        "liverpool" to "Liverpool_FC.svg", "liverpoolfc" to "Liverpool_FC.svg",
-        "manchestercity" to "Manchester_City.svg", "mancity" to "Manchester_City.svg",
-        "manchesterunited" to "Manchester_United.svg", "manutd" to "Manchester_United.svg",
-        "newcastle" to "Newcastle_United.svg", "newcastleunited" to "Newcastle_United.svg",
-        "nottinghamforest" to "Nottingham_Forest.svg", "sunderland" to "Sunderland.svg",
-        "tottenham" to "Tottenham.svg", "tottenhamhotspur" to "Tottenham.svg",
-        "westham" to "West_Ham.svg", "westhamunited" to "West_Ham.svg",
-        "wolverhampton" to "Wolverhampton_Wanderers.svg", "wolves" to "Wolverhampton_Wanderers.svg"
+    val known = mapOf(
+        // England
+        "arsenal" to "england/Arsenal.svg", "astonvilla" to "england/Aston_Villa.svg",
+        "bournemouth" to "england/Bournemouth.svg", "brentford" to "england/Brentford.svg",
+        "brighton" to "england/Brighton.svg", "brightonandhovealbion" to "england/Brighton.svg",
+        "burnley" to "england/Burnley.svg", "chelsea" to "england/Chelsea.svg",
+        "crystalpalace" to "england/Crystal_Palace.svg", "everton" to "england/Everton.svg",
+        "fulham" to "england/Fulham.svg", "ipswichtown" to "england/Ipswich.svg",
+        "leicester" to "england/Leicester.svg", "leicestercity" to "england/Leicester.svg",
+        "liverpool" to "england/Liverpool_FC.svg", "liverpoolfc" to "england/Liverpool_FC.svg",
+        "manchestercity" to "england/Manchester_City.svg", "mancity" to "england/Manchester_City.svg",
+        "manchesterunited" to "england/Manchester_United.svg", "manutd" to "england/Manchester_United.svg",
+        "newcastle" to "england/Newcastle_United.svg", "newcastleunited" to "england/Newcastle_United.svg",
+        "nottinghamforest" to "england/Nottingham_Forest.svg", "sunderland" to "england/Sunderland.svg",
+        "tottenham" to "england/Tottenham.svg", "tottenhamhotspur" to "england/Tottenham.svg",
+        "westham" to "england/West_Ham.svg", "westhamunited" to "england/West_Ham.svg",
+        "wolverhampton" to "england/Wolverhampton_Wanderers.svg", "wolves" to "england/Wolverhampton_Wanderers.svg",
+        // Spain
+        "barcelona" to "spain/Barcelona.svg", "fcbarcelona" to "spain/Barcelona.svg",
+        "realmadrid" to "spain/Real_Madrid.svg", "atleticomadrid" to "spain/Atletico_Madrid.svg",
+        "atleticodemadrid" to "spain/Atletico_Madrid.svg", "sevilla" to "spain/Sevilla.svg",
+        // Germany
+        "bayernmunich" to "germany/Bayern_Munich.svg", "bayernmunchen" to "germany/Bayern_München.svg",
+        "borussiadortmund" to "germany/Borussia_Dortmund.svg", "bayerleverkusen" to "germany/Bayer_Leverkusen.svg",
+        // Italy
+        "juventus" to "italy/Juventus.svg", "acmilan" to "italy/Milan.svg", "milan" to "italy/Milan.svg",
+        "inter" to "italy/Inter.svg", "intermilan" to "italy/Inter.svg", "napoli" to "italy/Napoli.svg",
+        "asroma" to "italy/AS_Roma.svg", "roma" to "italy/Roma.svg",
+        // France
+        "psg" to "france/PSG.svg", "parissaintgermain" to "france/Paris_Saint-Germain_(PSG).svg",
+        "marseille" to "france/Marseille.svg",
+        // Netherlands / Portugal
+        "ajax" to "netherlands/Ajax.svg", "psv" to "netherlands/PSV_Eindhoven.svg",
+        "psveindhoven" to "netherlands/PSV_Eindhoven.svg", "benfica" to "portugal/Benfica.svg",
+        "fcporto" to "portugal/FC_Porto.svg", "porto" to "portugal/FC_Porto.svg",
+        "sportingcp" to "portugal/Sporting_CP.svg",
+        // Saudi Arabia / South Africa / Americas
+        "alhilal" to "saudi-arabia/Al_Hilal.svg", "alnassr" to "saudi-arabia/Al_Nassr.svg",
+        "mamelodisundowns" to "south-africa/Mamelodi_Sundowns.svg",
+        "orlandopirates" to "south-africa/Orlando_Pirates.svg",
+        "intermiami" to "usa/Inter_Miami_CF.svg", "intermiamicf" to "usa/Inter_Miami_CF.svg",
+        "flamengo" to "brazil/Flamengo.svg", "palmeiras" to "brazil/Palmeiras.svg",
+        "bocajuniors" to "argentina/Boca_Juniors.svg", "riverplate" to "argentina/River_Plate.svg"
     )
-    val path = england[key] ?: return ""
-    return "$LOGO_CDN/england/$path"
+    val path = known[key] ?: return ""
+    return "$LOGO_CDN/$path"
 }
 
 private fun staticLeagueLogo(name: String): String {
