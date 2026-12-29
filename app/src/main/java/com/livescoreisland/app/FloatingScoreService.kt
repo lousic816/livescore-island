@@ -287,7 +287,9 @@ class FloatingScoreService : Service() {
                     }, 8
                 )
             }
-            root.addView(banner)
+            // Event text is part of the expanded layout only. In compact mode,
+            // animate the existing scoreboard without adding rows or changing its size.
+            if (item.expanded) root.addView(banner)
         }
         if (!item.expanded) {
             // Compact scoreboard: timer badge above, crests framing the score below.
@@ -571,8 +573,8 @@ class FloatingScoreService : Service() {
         item.eventType = type
         val token = ++item.eventToken
         val root = item.view ?: run { item.eventRunning = false; return }
-        val wasExpanded = item.expanded
-        item.expanded = true
+        // Never change the user's chosen compact/expanded state for an event.
+        // Animations run inside the current layout.
         val originalHome = item.homeScore
         val originalAway = item.awayScore
         val duration = when {
@@ -634,7 +636,6 @@ class FloatingScoreService : Service() {
             if (index >= stages.size) {
                 item.eventBanner = null
                 item.eventRunning = false
-                item.expanded = wasExpanded
                 root.animate().cancel()
                 root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260L).withEndAction {
                     root.background = popupBackground()
@@ -645,7 +646,7 @@ class FloatingScoreService : Service() {
             item.eventBanner = stages[index]
             render(item)
             root.animate().cancel()
-            val bannerView = root.getChildAt(0)
+            val bannerView = if (item.expanded) root.getChildAt(0) else null
             if (type.startsWith("var") && index == 0) {
                 val scan = View(this).apply { setBackgroundColor(Color.rgb(75, 175, 255)); alpha = 0.9f }
                 root.addView(scan, 1, LinearLayout.LayoutParams(dp(3), dp(32)))
@@ -672,20 +673,25 @@ class FloatingScoreService : Service() {
                     bannerView?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(220L)?.start()
                 }
             }
-            val emphasis = if (type == "goal" || type == "red" || type.startsWith("penalty")) 1.055f else 1.025f
-            root.scaleX = 0.96f
-            root.scaleY = 0.96f
+            val emphasis = if (item.expanded && (type == "goal" || type == "red" || type.startsWith("penalty"))) 1.045f else 1.018f
+            root.scaleX = 1f
+            root.scaleY = 1f
+            // A compact popup gets a restrained pulse only; it never grows into
+            // the expanded card or gains temporary layout children.
             root.animate().scaleX(emphasis).scaleY(emphasis).alpha(1f)
-                .setDuration(if (type == "goal") 240L else 180L)
+                .setDuration(if (type == "goal") 260L else 210L)
                 .withEndAction {
                     root.animate().scaleX(1f).scaleY(1f)
-                        .setDuration((step - 220L).coerceAtLeast(180L)).start()
+                        .setDuration((step - 260L).coerceAtLeast(220L)).start()
                 }.start()
             handler.postDelayed({ showStage(index + 1) }, step)
         }
         root.animate().cancel()
-        root.animate().scaleX(1.075f).scaleY(1.075f).setDuration(220L).withEndAction {
-            if (type == "goal") {
+        root.scaleX = 1f
+        root.scaleY = 1f
+        val introScale = if (item.expanded) 1.045f else 1.018f
+        root.animate().scaleX(introScale).scaleY(introScale).setDuration(200L).withEndAction {
+            if (type == "goal" && item.expanded) {
                 animateGoalFlight(item, root, token) { showStage(0) }
             } else {
                 showStage(0)
