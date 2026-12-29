@@ -193,12 +193,12 @@ internal fun normalizeEspnMatchState(rawState: String, rawDetail: String, rawNam
     return when {
         labels.contains("half-time") || labels.contains("halftime") || labels == "ht" ||
             state in setOf("halftime", "half_time", "break") -> "break"
-        state == "in" || labels.contains("in progress") || labels.contains("live") -> "in"
         labels.contains("postpon") -> "postponed"
         labels.contains("cancel") -> "cancelled"
         labels.contains("suspend") -> "suspended"
         labels.contains("abandon") -> "abandoned"
         labels.contains("delay") -> "delayed"
+        state == "in" || labels.contains("in progress") || labels.contains("live") -> "in"
         completed || state == "post" || labels.contains("full time") || labels.contains("final") -> "post"
         state == "pre" || labels.contains("scheduled") || labels.contains("not started") -> "pre"
         else -> "unknown"
