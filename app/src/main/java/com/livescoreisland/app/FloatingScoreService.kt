@@ -653,7 +653,6 @@ class FloatingScoreService : Service() {
     }
 
     private fun playEventSequence(item: Overlay, rawType: String, detail: String) {
-        if (item.eventRunning) return
         val type = rawType.lowercase()
         if (type == "goal") {
             val demoId = "manual-demo-${System.currentTimeMillis()}"
@@ -662,6 +661,7 @@ class FloatingScoreService : Service() {
             drainGoalQueue(item)
             return
         }
+        if (item.eventRunning) return
         item.eventRunning = true
         item.eventType = type
         val token = ++item.eventToken
@@ -782,14 +782,7 @@ class FloatingScoreService : Service() {
         root.animate().cancel()
         root.scaleX = 1f
         root.scaleY = 1f
-        val introScale = if (item.expanded) 1.045f else 1.018f
-        root.animate().scaleX(introScale).scaleY(introScale).setDuration(200L).withEndAction {
-            if (type == "goal" && item.expanded) {
-                animateGoalFlight(item, root, token) { showStage(0) }
-            } else {
-                showStage(0)
-            }
-        }.start()
+        showStage(0)
     }
 
     private fun poll(item: Overlay) {
