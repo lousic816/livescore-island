@@ -25,8 +25,9 @@ class EspnMatchClockTest {
           "malformedClock":{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+445'","completed":false},"displayClock":"90:00","period":2},
           "malformedDetailWithProviderStoppageClock":{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+445'","completed":false},"displayClock":"90'+4'"},
           "failed403":{"httpStatus":403,"body":"Forbidden"},
-          "affectedTottenham":{"status_state":"post","status_name":"STATUS_FULL_TIME","completed":true,"detail":"FT","display_clock":"","home_score":1,"away_score":1},
-          "affectedHull":{"status_state":"post","status_name":"STATUS_FULL_TIME","completed":true,"detail":"FT","display_clock":"","home_score":0,"away_score":5}
+          "affectedTottenham":{"type":{"state":"post","name":"STATUS_FULL_TIME","description":"Full Time","shortDetail":"FT","completed":true},"displayClock":"90\u0027+4\u0027","period":2,"home_score":1,"away_score":1},
+          "affectedHull":{"type":{"state":"post","name":"STATUS_FULL_TIME","description":"Full Time","shortDetail":"FT","completed":true},"displayClock":"90\u0027+3\u0027","period":2,"home_score":0,"away_score":5},
+          "affectedYork":{"type":{"state":"post","name":"STATUS_FULL_TIME","description":"Full Time","shortDetail":"FT","completed":true},"displayClock":"90\u0027+5\u0027","period":2,"home_score":2,"away_score":2}
         }"""
         JSONObject(classpathText ?: fileText ?: embedded)
     }
