@@ -7,7 +7,7 @@ async function jsonFetch(url) {
  throw last||new Error('ESPN unavailable');
 }
 const s=v=>String(v??'');
-function normalizeEspnStatus(status, eventStatus={}) {
+function normalizeEspnStatus(status, eventStatus={}, startTime='') {
  const type=status?.type||eventStatus?.type||{};
  const rawState=s(type.state||'').trim().toLowerCase();
  const name=s(type.name||type.description||'').trim().toLowerCase();
@@ -42,7 +42,7 @@ function normalize(root){
  for(const ev of root.events||[]){
   const c=ev.competitions?.[0];if(!c)continue;const ts=c.competitors||[];const h=ts.find(x=>x.homeAway==='home')||ts[0],a=ts.find(x=>x.homeAway==='away')||ts[1];if(!h||!a)continue;
   const st=c.status||ev.status||{},ty=st.type||{},period=Number(st.period||0),clock=s(st.displayClock);
-  const normalized=normalizeEspnStatus(st,ev.status||{});
+  const normalized=normalizeEspnStatus(st,ev.status||{},ev.date||'');
   const status=normalized.state,detail=normalized.label,completed=normalized.completed;
   const lg=ev.league||root.leagues?.find?.(x=>s(x.abbreviation)===s(ev.league?.abbreviation))||{};
   // ESPN's all-soccer scoreboard often omits event.league. Its event UID
@@ -69,7 +69,8 @@ module.exports=async({req,res,log,error})=>{
    const es=comp.status||d.header?.status||{};
    const typ=es.type||{};
    const period=Number(es.period||0);
-   const normalized=normalizeEspnStatus(es,d.header?.status||{});
+   const matchStartTime=s(comp.date||d.header?.competitions?.[0]?.date||d.header?.date||'');
+    const normalized=normalizeEspnStatus(es,d.header?.status||{},matchStartTime);
    const matchStatus=normalized.state;
    const matchDetail=normalized.label;
    const completed=normalized.completed;
@@ -78,7 +79,7 @@ module.exports=async({req,res,log,error})=>{
    const away=teams.find(x=>x.homeAway==='away')||teams[1]||{};
    const match={id,status:matchStatus,detail:matchDetail,period,clock:s(es.displayClock||es.clock?.displayValue||''),display_clock:s(es.displayClock||''),short_detail:s(typ.shortDetail||''),
      home_score:Number(home.score??0),away_score:Number(away.score??0),completed,
-     status_name:s(typ.name),status_state:s(typ.state),start_time:s(comp.date||'')};
+     status_name:s(typ.name),status_state:s(typ.state),start_time:matchStartTime};
    const collections=[d.plays,d.keyEvents,d.scoringPlays,d.commentary?.items,d.commentary].filter(Array.isArray);
    const seen=new Set(),timeline=[];
    for(const rows of collections)for(const [i,x] of rows.entries()){
