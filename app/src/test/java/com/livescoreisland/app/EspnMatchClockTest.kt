@@ -97,6 +97,13 @@ class EspnMatchClockTest {
         assertTrue(result.completed)
     }
 
+    @Test fun actualYorkFleetwoodSnapshotIsFullTime() {
+        val result = EspnMatchClock.parse(status("affectedYork"))
+        assertEquals("post", result.state)
+        assertEquals("FT", result.label)
+        assertTrue(result.completed)
+    }
+
     @Test fun requestRecoveryResumesOnlyFromNewProviderSnapshot() {
         val stale = EspnMatchClock.failed("04:43")
         assertEquals("unknown", stale.state)
