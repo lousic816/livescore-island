@@ -402,33 +402,18 @@ class FloatingScoreService : Service() {
         if (item.state == "break") "HALF-TIME" else item.detail.ifBlank { "—" }
 
     private fun clockLabel(item: Overlay): String {
+        // Display only the latest clock/status received from ESPN. A local
+        // one-second ticker cannot know when the referee adds time or ends a half,
+        // so it must never manufacture 90+N / 45+N values.
         if (item.state == "break") return "HALF-TIME"
         if (item.state != "in") return statusLabel(item)
-        // Preserve ESPN stoppage-time notation (for example 45+2 or 90+5)
-        // instead of reducing it to the base minute.
-        val added = Regex("(\\d{1,3})\\s*\\+\\s*(\\d{1,2})").find(item.detail)
-        if (added != null) {
-            val base = added.groupValues[1]
-            val extra = added.groupValues[2]
-            return "$base+$extra′"
-        }
-        val elapsed = ((SystemClock.elapsedRealtime() - item.clockStartedAt).coerceAtLeast(0L) / 60_000L).toInt()
-        // ESPN sometimes freezes its display clock at 45:00/90:00 while stoppage
-        // time is being played. Never let our local ticker invent +30 or +40
-        // minutes from that frozen value. Added time is shown only when ESPN
-        // explicitly supplies a 45+N / 90+N clock above.
-        val period = item.clockPeriod.takeIf { it > 0 } ?: when {
-            item.clockBaseMinute >= 90 -> 2
-            item.clockBaseMinute >= 45 -> 1
-            else -> 0
-        }
-        val hardLimit = when (period) {
-            1 -> 45
-            2 -> 90
-            else -> Int.MAX_VALUE
-        }
-        val totalMinute = (item.clockBaseMinute + elapsed).coerceAtMost(hardLimit)
-        return "${totalMinute}′"
+        val detail = item.detail.trim()
+        if (detail.isBlank() || detail.equals("LIVE", true)) return "LIVE"
+        val added = Regex("(?<!\\d)(\\d{1,3})\\s*\\+\\s*(\\d{1,2})(?!\\d)").find(detail)
+        if (added != null) return "${added.groupValues[1]}+${added.groupValues[2]}′"
+        val minute = Regex("^\\s*(\\d{1,3})\\s*['′]?$").find(detail)
+        if (minute != null) return "${minute.groupValues[1]}′"
+        return detail
     }
 
     private val clockTicker = object : Runnable {
