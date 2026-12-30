@@ -714,16 +714,10 @@ class FloatingScoreService : Service() {
         thread(name = "score-${item.id}") {
             while (overlays[item.id] === item && item.pollVersion == version) {
                 try {
-                    // Poll the ESPN date on which this exact fixture started.
-                    // Using the phone's current date breaks pinned matches after midnight:
-                    // ESPN moves the fixture into yesterday's scoreboard at UTC boundaries.
-                    val fixtureDate = item.kickoffTime.take(10).takeIf {
-                        Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
-                    }
-                    val date = fixtureDate ?: java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
-                        timeZone = java.util.TimeZone.getTimeZone("UTC")
-                    }.format(java.util.Date())
-                    val query = "feed=daily&date=" + java.net.URLEncoder.encode(date, "UTF-8")
+                    // Query this exact ESPN event, not a daily scoreboard.
+                    // Daily scoreboards can drop yesterday's fixture after midnight.
+                    val matchId = item.id.removePrefix("espn:")
+                    val query = "feed=match&matchId=" + java.net.URLEncoder.encode(matchId, "UTF-8") + "&league=all"
                     val execution = JSONObject()
                         .put("body", "").put("async", false).put("path", "/?$query")
                         .put("method", "GET").put("headers", JSONObject().put("content-type", "application/json"))
@@ -748,44 +742,23 @@ class FloatingScoreService : Service() {
                         JSONObject(providerBody)
                     } finally { conn.disconnect() }
 
-                    val summaries = root.optJSONObject("data")?.optJSONArray("summaries") ?: org.json.JSONArray()
-                    var match: JSONObject? = null
-                    for (index in 0 until summaries.length()) {
-                        val candidate = summaries.optJSONObject(index) ?: continue
-                        if (candidate.optJSONObject("sport_event")?.optString("id") == item.id) {
-                            match = candidate
-                            break
-                        }
-                    }
-                    val summary = match
-                    if (summary != null) {
-                        val status = summary.optJSONObject("sport_event_status") ?: JSONObject()
-                        val rawState = status.optString("status", status.optString("match_status", "unknown"))
-                        val providerDetail = status.optString("detail")
-                        val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
+                    val matchData = root.optJSONObject("data")?.optJSONObject("match")
+                    if (matchData != null) {
+                        val rawState = matchData.optString("status", "unknown")
+                        val providerDetail = matchData.optString("detail")
+                        val completed = matchData.optBoolean("completed", false)
                         val canonicalState = normalizeProviderMatchState(rawState, providerDetail, completed)
                         val canonicalDetail = when {
-                            canonicalState == "in" && (providerDetail.contains("half", true) || providerDetail.equals("HT", true)) ->
-                                status.optJSONObject("clock")?.optString("played").orEmpty().ifBlank { "LIVE" }
-                            canonicalState == "in" -> providerDetail.ifBlank { status.optJSONObject("clock")?.optString("played").orEmpty().ifBlank { "LIVE" } }
+                            canonicalState == "in" -> providerDetail.ifBlank { matchData.optString("clock").ifBlank { "LIVE" } }
                             canonicalState == "break" -> "HALF-TIME"
                             canonicalState == "post" -> "FT"
                             canonicalState == "postponed" -> "POSTPONED"
                             canonicalState == "cancelled" -> "CANCELLED"
-                            else -> providerDetail.ifBlank { "SCHEDULED" }
+                            canonicalState == "pre" -> providerDetail.ifBlank { "SCHEDULED" }
+                            else -> providerDetail.ifBlank { "ESPN STATUS UNAVAILABLE" }
                         }
-                        val competitors = summary.optJSONObject("sport_event")?.optJSONArray("competitors")
-                        var homeScore = item.homeScore
-                        var awayScore = item.awayScore
-                        if (competitors != null) {
-                            for (index in 0 until competitors.length()) {
-                                val team = competitors.optJSONObject(index) ?: continue
-                                when (team.optString("qualifier")) {
-                                    "home" -> homeScore = status.optInt("home_score", homeScore.toIntOrNull() ?: 0).toString()
-                                    "away" -> awayScore = status.optInt("away_score", awayScore.toIntOrNull() ?: 0).toString()
-                                }
-                            }
-                        }
+                        val homeScore = matchData.optInt("home_score", item.homeScore.toIntOrNull() ?: 0).toString()
+                        val awayScore = matchData.optInt("away_score", item.awayScore.toIntOrNull() ?: 0).toString()
                         if (canonicalState != "unknown") {
                             handler.post {
                                 if (overlays[item.id] !== item || item.pollVersion != version) return@post
@@ -795,7 +768,7 @@ class FloatingScoreService : Service() {
                                 item.awayScore = awayScore
                                 item.state = canonicalState
                                 item.detail = canonicalDetail
-                                item.clockPeriod = status.optInt("period", item.clockPeriod)
+                                item.clockPeriod = matchData.optInt("period", item.clockPeriod)
                                 val minute = parseMinute(canonicalDetail)
                                 if (minute > item.clockBaseMinute) {
                                     item.clockBaseMinute = minute
