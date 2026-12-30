@@ -19,12 +19,6 @@ function normalizeEspnStatus(status, eventStatus={}, startTime='') {
   name.includes('abandon')||low.includes('abandon')||rawState.includes('abandon')?'abandoned':
   name.includes('delay')||low.includes('delay')||rawState.includes('delay')?'delayed':null;
  if(nonPlay)return {state:nonPlay,label:nonPlay.toUpperCase(),completed:false};
- const nonPlay=name.includes('postpon')||low.includes('postpon')||rawState.includes('postpon')?'postponed':
-  name.includes('cancel')||low.includes('cancel')||rawState.includes('cancel')?'cancelled':
-  name.includes('suspend')||low.includes('suspend')||rawState.includes('suspend')?'suspended':
-  name.includes('abandon')||low.includes('abandon')||rawState.includes('abandon')?'abandoned':
-  name.includes('delay')||low.includes('delay')||rawState.includes('delay')?'delayed':null;
- if(nonPlay)return {state:nonPlay,label:nonPlay.toUpperCase(),completed:false};
  const completed=type.completed===true||status.completed===true||eventStatus.completed===true||
   rawState==='post'||name.includes('final')||name.includes('after_extra_time')||name.includes('after_penalties');
  if(completed)return {state:'finished',label:'FT',completed:true};
