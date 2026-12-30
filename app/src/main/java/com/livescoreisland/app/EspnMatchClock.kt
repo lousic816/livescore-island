@@ -77,12 +77,11 @@ internal object EspnMatchClock {
             val added = valid.groupValues[2]
             return if (added.isNotEmpty()) "$base+$added′" else "$base′"
         }
-        // ESPN displayClock is a period clock, not elapsed time since kickoff.
+        // ESPN displayClock is the provider's match clock, not elapsed time since kickoff.
         val parsed = displayClock.matchEntire(clock.trim()) ?: return null
         val inPeriod = parsed.groupValues[1].toIntOrNull() ?: return null
         val seconds = parsed.groupValues[2].toIntOrNull() ?: return null
         if (seconds !in 0..59 || period !in 1..4) return null
-        if (period !in 1..4) return null
         // ESPN's displayClock is already the match clock (e.g. 90:00),
         // not a per-half clock. Never add kickoff/period offsets to it.
         return "${inPeriod}′"
