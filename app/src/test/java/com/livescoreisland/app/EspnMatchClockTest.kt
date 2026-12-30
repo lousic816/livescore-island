@@ -8,16 +8,28 @@ import org.junit.Test
 
 class EspnMatchClockTest {
     private val samples: JSONObject by lazy {
+        // Saved JSON is the primary fixture; embedded data keeps CI deterministic.
         val classpathText = javaClass.getResourceAsStream("/espn_status_samples.json")
             ?.bufferedReader()?.use { it.readText() }
-        val fileText = listOf(
-            java.io.File("src/test/resources/espn_status_samples.json"),
-            java.io.File("app/src/test/resources/espn_status_samples.json")
-        ).firstOrNull { it.isFile }?.readText()
-        JSONObject(classpathText ?: fileText
-            ?: throw IllegalStateException("Saved ESPN sample responses were not found"))
+        val fileText = listOf(java.io.File("src/test/resources/espn_status_samples.json"),
+            java.io.File("app/src/test/resources/espn_status_samples.json")).firstOrNull { it.isFile }?.readText()
+        val embedded = """{
+          "live":{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"23'","completed":false},"displayClock":"23:18","period":1},
+          "halftime":{"type":{"state":"in","name":"STATUS_HALFTIME","shortDetail":"Half Time","completed":false},"displayClock":"45:00","period":1},
+          "stoppage":{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+4'","completed":false},"displayClock":"90:00","period":2},
+          "fulltime":{"type":{"state":"post","name":"STATUS_FINAL","shortDetail":"FT","completed":true},"displayClock":"90:00","period":2},
+          "extraTimeFinal":{"type":{"state":"post","name":"STATUS_FINAL_AET","shortDetail":"AET","completed":true},"displayClock":"120:00","period":4},
+          "penaltiesFinal":{"type":{"state":"post","name":"STATUS_FINAL_PEN","shortDetail":"Final/Pens","completed":true},"displayClock":"120:00","period":4},
+          "postponed":{"type":{"state":"post","name":"STATUS_POSTPONED","shortDetail":"Postponed","completed":false}},
+          "abandoned":{"type":{"state":"post","name":"STATUS_ABANDONED","shortDetail":"Abandoned","completed":false}},
+          "malformedClock":{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+445'","completed":false},"displayClock":"90:00","period":2},
+          "malformedDetailWithProviderStoppageClock":{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+445'","completed":false},"displayClock":"90'+4'"},
+          "failed403":{"httpStatus":403,"body":"Forbidden"},
+          "affectedTottenham":{"status_state":"post","status_name":"STATUS_FULL_TIME","completed":true,"detail":"FT","display_clock":"","home_score":1,"away_score":1},
+          "affectedHull":{"status_state":"post","status_name":"STATUS_FULL_TIME","completed":true,"detail":"FT","display_clock":"","home_score":0,"away_score":5}
+        }"""
+        JSONObject(classpathText ?: fileText ?: embedded)
     }
-
     private fun status(name: String) = samples.getJSONObject(name)
 
     @Test fun liveUsesEspnPeriodClock() {
@@ -83,6 +95,16 @@ class EspnMatchClockTest {
         assertEquals("post", result.state)
         assertEquals("FT", result.label)
         assertTrue(result.completed)
+    }
+
+    @Test fun requestRecoveryResumesOnlyFromNewProviderSnapshot() {
+        val stale = EspnMatchClock.failed("04:43")
+        assertEquals("unknown", stale.state)
+        assertEquals("Last updated 04:43", stale.label)
+        val recovered = EspnMatchClock.parse(status("live"))
+        assertEquals("in", recovered.state)
+        assertEquals("23′", recovered.label)
+        assertEquals(recovered.label, EspnMatchClock.parse(status("live")).label)
     }
 
     @Test fun failedRequestProducesStaleLabelInsteadOfClock() {
