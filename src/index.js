@@ -48,6 +48,27 @@ module.exports=async({req,res,log,error})=>{
    let d=null,lastError=null;
    for(const slug of slugs){try{d=await jsonFetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(slug)}/summary?event=${encodeURIComponent(id)}`);if(d&&(d.plays||d.keyEvents||d.scoringPlays||d.commentary))break;}catch(e){lastError=e;}}
    if(!d)throw lastError||new Error('ESPN match summary unavailable');
+   const comp=d.header?.competitions?.[0]||d.competitions?.[0]||{};
+   const es=comp.status||d.header?.status||{};
+   const typ=es.type||{};
+   const period=Number(es.period||0);
+   const state=s(typ.state||'').toLowerCase();
+   const label=s(typ.name||typ.description||typ.detail||'').toLowerCase();
+   const completed=typ.completed===true||es.completed===true||state==='post'||
+     label.includes('final')||label.includes('full time')||label.includes('full_time');
+   const matchStatus=completed?'finished':
+     (label.includes('halftime')||label.includes('half-time')||label==='ht')&&period<2?'halftime':
+     state==='in'?'in_progress':
+     state==='pre'?'not_started':
+     (label.includes('halftime')||label.includes('half-time')||label==='ht')?'halftime':'unknown';
+   const matchDetail=matchStatus==='finished'?'FT':matchStatus==='halftime'?'HALF-TIME':
+     s(typ.shortDetail||typ.detail||typ.description||es.displayClock||'');
+   const teams=comp.competitors||[];
+   const home=teams.find(x=>x.homeAway==='home')||teams[0]||{};
+   const away=teams.find(x=>x.homeAway==='away')||teams[1]||{};
+   const match={id,status:matchStatus,detail:matchDetail,period,clock:s(es.displayClock||es.clock?.displayValue||''),
+     home_score:Number(home.score??0),away_score:Number(away.score??0),completed,
+     status_name:s(typ.name),status_state:state,start_time:s(comp.date||'')};
    const collections=[d.plays,d.keyEvents,d.scoringPlays,d.commentary?.items,d.commentary].filter(Array.isArray);
    const seen=new Set(),timeline=[];
    for(const rows of collections)for(const [i,x] of rows.entries()){
@@ -60,7 +81,7 @@ module.exports=async({req,res,log,error})=>{
     if(seen.has(key))continue;seen.add(key);
     timeline.push({id:s(x.id||timeline.length),type,comment,match_time:time});
    }
-   return res.json({ok:true,provider:'ESPN',feed,data:{timeline}});
+   return res.json({ok:true,provider:'ESPN',feed,data:{match,timeline}});
   }
   return res.json({ok:false,error:'Unknown feed.'},400);
  }catch(e){error(`ESPN feed ${feed} failed: ${e.message}`);return res.json({ok:false,provider:'ESPN',error:'ESPN football data is temporarily unavailable.',upstreamStatus:e.message},502);}
