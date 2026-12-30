@@ -529,12 +529,8 @@ class FloatingScoreService : Service() {
             .putStringSet(goalPrefsKey(item), item.seenGoalIds.toSet())
             .putBoolean("primed_${item.id}", item.goalsPrimed).apply()
     }
-    private fun isConfirmedGoal(type: String, comment: String): Boolean {
-        val t = type.lowercase()
-        val c = comment.lowercase()
-        if (listOf("no goal", "goal disallowed", "overturned", "cancelled", "canceled", "var review").any { c.contains(it) }) return false
-        return t.contains("goal") || Regex("\\b(scored|own goal|penalty goal)\\b").containsMatchIn(c)
-    }
+    private fun isConfirmedGoal(type: String, comment: String): Boolean =
+        GoalEventPolicy.isConfirmedGoal(type, comment)
     private fun queueConfirmedGoals(item: Overlay, timeline: org.json.JSONArray, recovering: Boolean) {
         val found = mutableListOf<GoalNotice>()
         for (i in 0 until timeline.length()) {
@@ -548,16 +544,12 @@ class FloatingScoreService : Service() {
             val team = if (row.optString("team").equals(item.away, true)) "away" else "home"
             found.add(GoalNotice(id, scorer, minute, team))
         }
-        if (!item.goalsPrimed || recovering) {
-            found.forEach { item.seenGoalIds.add(it.id) }
-            item.goalsPrimed = true
-            saveSeenGoals(item)
-            return
-        }
-        found.forEach { notice ->
-            if (item.seenGoalIds.add(notice.id)) item.goalQueue.addLast(notice)
-        }
-        if (found.isNotEmpty()) saveSeenGoals(item)
+        val decision = GoalEventPolicy.classify(found.map { it.id }, item.seenGoalIds, item.goalsPrimed, recovering)
+        item.seenGoalIds.addAll(decision.seenIds)
+        item.goalsPrimed = decision.primed
+        saveSeenGoals(item)
+        val animateIds = decision.newlyConfirmedIds.toSet()
+        found.filter { it.id in animateIds }.forEach { item.goalQueue.addLast(it) }
         drainGoalQueue(item)
     }
     private fun drainGoalQueue(item: Overlay) {
