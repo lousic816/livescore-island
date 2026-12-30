@@ -82,13 +82,9 @@ internal object EspnMatchClock {
         val inPeriod = parsed.groupValues[1].toIntOrNull() ?: return null
         val seconds = parsed.groupValues[2].toIntOrNull() ?: return null
         if (seconds !in 0..59 || period !in 1..4) return null
-        val offset = when (period) {
-            1 -> 0
-            2 -> 45
-            3 -> 90
-            4 -> 105
-            else -> return null
-        }
-        return "${offset + inPeriod}′"
+        if (period !in 1..4) return null
+        // ESPN's displayClock is already the match clock (e.g. 90:00),
+        // not a per-half clock. Never add kickoff/period offsets to it.
+        return "${inPeriod}′"
     }
 }
