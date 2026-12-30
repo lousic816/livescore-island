@@ -20,7 +20,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.SystemClock
 import android.view.*
 import android.widget.LinearLayout
 import android.widget.ImageView
@@ -52,7 +51,7 @@ class FloatingScoreService : Service() {
         var awayScore: String, var detail: String, var state: String,
         var expanded: Boolean = false, var fake: Boolean = false, var eventBanner: String? = null, var view: LinearLayout? = null,
         var params: WindowManager.LayoutParams? = null, var pollVersion: Int = 0,
-        var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockPeriod: Int = 0, var clockView: TextView? = null,
+        var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
         var dataStale: Boolean = true, var lastUpdatedAt: Long = 0L,
@@ -116,8 +115,6 @@ class FloatingScoreService : Service() {
             eventTeam = intent?.getStringExtra("event_team") ?: "home",
             popupWidth = 164
         )
-        item.clockBaseMinute = parseMinute(item.detail)
-        item.clockStartedAt = SystemClock.elapsedRealtime()
         overlays[id] = item
         attach(item)
         if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
@@ -395,10 +392,6 @@ class FloatingScoreService : Service() {
         return cleaned.takeIf { it.any(Char::isLetter) }
     }
 
-    private fun parseMinute(detail: String): Int {
-        val match = Regex("(\\d{1,3})(?:\\+\\d+)?").find(detail) ?: return 0
-        return match.groupValues[1].toIntOrNull() ?: 0
-    }
 
     private fun lastUpdatedLabel(item: Overlay): String {
         val time = if (item.lastUpdatedAt > 0L)
@@ -776,14 +769,8 @@ class FloatingScoreService : Service() {
                                 item.awayScore = awayScore
                                 item.state = canonicalState
                                 item.detail = canonicalDetail
-                                item.clockPeriod = matchData.optInt("period", item.clockPeriod)
                                 item.lastUpdatedAt = System.currentTimeMillis()
                                 item.dataStale = false
-                                val minute = parseMinute(canonicalDetail)
-                                if (minute > item.clockBaseMinute) {
-                                    item.clockBaseMinute = minute
-                                    item.clockStartedAt = SystemClock.elapsedRealtime()
-                                }
                                 render(item)
                                 val newScore = item.homeScore + "-" + item.awayScore
                                 val oldTotal = oldScore.substringBefore("-").toIntOrNull()?.plus(oldScore.substringAfter("-", "").toIntOrNull() ?: 0) ?: 0
