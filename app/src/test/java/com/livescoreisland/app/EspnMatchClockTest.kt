@@ -44,6 +44,21 @@ class EspnMatchClockTest {
         assertEquals("28′", result.label)
     }
 
+    @Test fun futureKickoffOverridesMisreportedLiveStatus() {
+        val future = JSONObject("""{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"5'","completed":false},"start_time":"2026-12-30T10:40:00Z","displayClock":"05:00"}""")
+        val result = EspnMatchClock.parse(future, nowMillis = java.time.Instant.parse("2026-12-30T07:55:00Z").toEpochMilli())
+        assertEquals("pre", result.state)
+        assertEquals("SCHEDULED", result.label)
+        assertEquals(null, result.minute)
+    }
+
+    @Test fun pastKickoffKeepsConfirmedLiveStatus() {
+        val past = JSONObject("""{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"5'","completed":false},"start_time":"2026-12-30T07:00:00Z","displayClock":"05:00"}""")
+        val result = EspnMatchClock.parse(past, nowMillis = java.time.Instant.parse("2026-12-30T07:55:00Z").toEpochMilli())
+        assertEquals("in", result.state)
+        assertEquals("5′", result.label)
+    }
+
     @Test fun halfTimeNeverShowsRunningMinute() {
         val result = EspnMatchClock.parse(status("halftime"))
         assertEquals("break", result.state)
