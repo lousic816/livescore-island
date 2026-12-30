@@ -30,8 +30,10 @@ function normalizeEspnStatus(status, eventStatus={}) {
   return {state:'unknown',label:'STATUS UNAVAILABLE',completed:false};
  const displayClock=s(status.displayClock||status.display_clock||eventStatus.displayClock||'').trim();
  const valid=/^(\\d{1,3})(?:\\+(\\d{1,2}))?['′]?$/.exec(detail);
+ const addedClock=/^(\\d{1,3})['′]\\s*\\+\\s*(\\d{1,2})['′]?$/.exec(displayClock);
  const clock=/^(\\d{1,3}):(\\d{2})$/.exec(displayClock);
  const minute=valid?(valid[2]?valid[1]+'+'+valid[2]+'′':valid[1]+'′'):
+  addedClock?addedClock[1]+'+'+addedClock[2]+'′':
   clock&&Number(clock[2])<60?Number(clock[1])+'′':null;
  return {state:'in_progress',label:name.includes('penalt')||low.includes('penalt')?'PENALTIES':minute||'LIVE',completed:false};
 }
