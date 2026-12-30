@@ -226,13 +226,15 @@ internal fun normalizeProviderMatchState(rawStatus: String, detail: String, comp
         raw.contains("suspend") || labels.contains("suspend") -> "suspended"
         raw.contains("abandon") || labels.contains("abandon") -> "abandoned"
         raw.contains("delay") || labels.contains("delay") -> "delayed"
-        // ESPN's live state is authoritative when its human-readable label is stale.
+        // Machine state wins over stale display text: a scheduled match must
+        // never inherit a cached HT label, and an in-progress match must not
+        // remain at half-time after the second half has started.
         raw in setOf("in_progress", "live", "in") -> "in"
-        raw in setOf("halftime", "half_time", "break") || labels.contains("half-time") ||
-            labels.contains("halftime") || labels == "ht" -> "break"
+        raw in setOf("not_started", "scheduled", "pre") -> "pre"
+        raw in setOf("halftime", "half_time", "break") -> "break"
         labels == "live" || labels.contains("in progress") -> "in"
-        raw in setOf("not_started", "scheduled", "pre") || labels.contains("scheduled") ||
-            labels.contains("not started") -> "pre"
+        labels.contains("scheduled") || labels.contains("not started") -> "pre"
+        labels.contains("half-time") || labels.contains("halftime") || labels == "ht" -> "break"
         else -> "unknown"
     }
 }
