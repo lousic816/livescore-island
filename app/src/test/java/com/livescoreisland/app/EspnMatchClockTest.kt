@@ -37,6 +37,11 @@ class EspnMatchClockTest {
         assertFalse(result.label.contains("445"))
     }
 
+    @Test fun malformedDetailUsesValidEspnDisplayClock() {
+        val result = EspnMatchClock.parse(status("malformedDetailWithProviderStoppageClock"))
+        assertEquals("90+4′", result.label)
+    }
+
     @Test fun fullTimeLeavesLiveState() {
         val result = EspnMatchClock.parse(status("fulltime"))
         assertEquals("post", result.state)
