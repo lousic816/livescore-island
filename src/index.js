@@ -27,7 +27,11 @@ function normalize(root){
   // displayClock is often only 45:00/90:00 and does not contain stoppage time.
   const espnDetail=s(ty.shortDetail||ty.detail||ty.description||'');
   const detail=status==='in_progress'?(espnDetail||clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||ty.description||(status==='postponed'?'POSTPONED':'Scheduled'));
-  const lg=ev.league||root.leagues?.[0]||{},code=s(lg.abbreviation||'all');
+  const lg=ev.league||root.leagues?.find?.(x=>s(x.abbreviation)===s(ev.league?.abbreviation))||{};
+  // ESPN's all-soccer scoreboard often omits event.league. Its event UID
+  // still carries the competition slug (for example ~l:eng.1~).
+  const uidLeague=s(ev.uid).match(/~l:([^~]+)/)?.[1]||'';
+  const code=s(lg.abbreviation||uidLeague||'all');
   out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail,description:s(ty.description),short_detail:s(ty.shortDetail),status_name:s(ty.name),status_state:state,completed:ty.completed===true||st.completed===true},_espn:{league:code,id:s(ev.id),date:s(ev.date)}});
  }
  return out;
