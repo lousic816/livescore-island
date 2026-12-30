@@ -89,7 +89,10 @@ module.exports=async({req,res,log,error})=>{
     if(!comment)continue;
     const key=s(x.id||'')+'|'+time+'|'+comment;
     if(seen.has(key))continue;seen.add(key);
-    timeline.push({id:s(x.id||timeline.length),type,comment,match_time:time});
+    const athlete=x.athlete||x.player||x.participant?.athlete||x.participants?.[0]?.athlete||{};
+    const scorer=s(athlete.displayName||athlete.fullName||x.scorer?.displayName||x.scorer||'');
+    const team=s(x.team?.displayName||x.team?.name||x.competitor?.displayName||'');
+    timeline.push({id:s(x.id||timeline.length),type,comment,match_time:time,scorer,team});
    }
    return res.json({ok:true,provider:'ESPN',feed,data:{match,timeline}});
   }
