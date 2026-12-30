@@ -753,7 +753,8 @@ class FloatingScoreService : Service() {
                     } finally { conn.disconnect() }
 
                     val matchData = root.optJSONObject("data")?.optJSONObject("match")
-                    if (matchData != null) {
+                        ?: throw IllegalStateException("ESPN match status missing")
+                    run {
                         val snapshot = EspnMatchClock.parse(matchData)
                         if (snapshot.state == "unknown") throw IllegalStateException("ESPN returned no usable match state")
                         val canonicalState = when (snapshot.state) {
