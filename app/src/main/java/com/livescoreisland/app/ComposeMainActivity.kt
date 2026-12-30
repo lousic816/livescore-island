@@ -569,6 +569,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
     var activeTab by remember { mutableStateOf("MATCHES") }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
+    var lastSuccessfulRefreshAt by remember { mutableStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
     var pinned by remember { mutableStateOf(context.getSharedPreferences("lousic_scores", android.content.Context.MODE_PRIVATE).getStringSet("pinned_matches", emptySet())?.toSet() ?: emptySet()) }
     var previousScores by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -597,6 +598,7 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
                 }
             }
             previousScores = result.associate { it.id to "${it.homeScore}-${it.awayScore}" }
+            lastSuccessfulRefreshAt = System.currentTimeMillis()
             // Resolve missing crests from the free, cached logo feed. This request goes
             // through Appwrite only; the Android app never calls third-party logo APIs.
             // Static SVG catalogue fallback: no additional API request, no API key,
@@ -622,9 +624,12 @@ private fun LousicScoreApp(permissionGranted: Boolean, resumeVersion: Int) {
         } else {
             // Never keep stale matches marked LIVE when ESPN cannot refresh.
             // Preserve scores, but remove the live state/clock until ESPN confirms it again.
+            val lastUpdated = if (lastSuccessfulRefreshAt > 0L)
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSuccessfulRefreshAt))
+            else "—"
             matches = matches.map { match ->
                 if (match.state == "in" || match.state == "break") match.copy(
-                    detail = "ESPN UPDATE UNAVAILABLE",
+                    detail = "Last updated $lastUpdated",
                     state = "unknown"
                 ) else match
             }
