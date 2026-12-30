@@ -112,5 +112,15 @@
     "period": 0,
     "home_score": 0,
     "away_score": 5
+  },
+  "malformedDetailWithProviderStoppageClock": {
+    "type": {
+      "state": "in",
+      "name": "STATUS_IN_PROGRESS",
+      "shortDetail": "90+445'",
+      "completed": false
+    },
+    "displayClock": "90'+4'",
+    "period": 2
   }
 }
