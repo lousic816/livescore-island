@@ -54,6 +54,21 @@ class EspnMatchClockTest {
         assertEquals("abandoned", EspnMatchClock.parse(status("abandoned")).state)
     }
 
+
+    @Test fun actualTottenhamBrightonSnapshotIsFullTime() {
+        val result = EspnMatchClock.parse(status("affectedTottenham"))
+        assertEquals("post", result.state)
+        assertEquals("FT", result.label)
+        assertTrue(result.completed)
+    }
+
+    @Test fun actualHullLeedsSnapshotIsFullTime() {
+        val result = EspnMatchClock.parse(status("affectedHull"))
+        assertEquals("post", result.state)
+        assertEquals("FT", result.label)
+        assertTrue(result.completed)
+    }
+
     @Test fun failedRequestProducesStaleLabelInsteadOfClock() {
         val failure = status("failed403")
         assertEquals(403, failure.getInt("httpStatus"))
