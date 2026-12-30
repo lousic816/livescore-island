@@ -19,7 +19,7 @@ internal object EspnMatchClock {
     private val addedDisplayClock = Regex("^(\\d{1,3})['′]\\s*\\+\\s*(\\d{1,2})['′]?$")
     private val displayClock = Regex("^(\\d{1,3}):(\\d{2})$")
 
-    fun parse(status: JSONObject, eventCompleted: Boolean = false): EspnClockSnapshot {
+    fun parse(status: JSONObject, eventCompleted: Boolean = false, nowMillis: Long = System.currentTimeMillis()): EspnClockSnapshot {
         val type = status.optJSONObject("type") ?: JSONObject()
         val rawState = type.optString("state", status.optString("status_state"))
             .trim().lowercase()
@@ -45,6 +45,13 @@ internal object EspnMatchClock {
         }
         if (nonPlay != null) return EspnClockSnapshot(nonPlay, nonPlay.uppercase(), null, false)
         if (completed) return EspnClockSnapshot("post", "FT", null, true)
+
+        // A provider LIVE flag cannot start a match before its ESPN kickoff timestamp.
+        val startTime = status.optString("start_time").ifBlank { status.optString("date") }
+        val kickoffMillis = try { java.time.Instant.parse(startTime).toEpochMilli() } catch (_: Exception) { Long.MAX_VALUE }
+        if (kickoffMillis != Long.MAX_VALUE && kickoffMillis > nowMillis) {
+            return EspnClockSnapshot("pre", "SCHEDULED", null, false)
+        }
 
         if (rawState in setOf("halftime", "half_time", "break") ||
             name.contains("halftime") || name.contains("half-time") || detail.equals("HT", true)) {
