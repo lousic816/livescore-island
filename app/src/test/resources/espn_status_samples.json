@@ -94,22 +94,28 @@
     "body": "Forbidden"
   },
   "affectedTottenham": {
-    "status_state": "post",
-    "status_name": "STATUS_FULL_TIME",
-    "completed": true,
-    "detail": "FT",
-    "display_clock": "",
-    "period": 0,
+    "type": {
+      "state": "post",
+      "name": "STATUS_FULL_TIME",
+      "description": "Full Time",
+      "shortDetail": "FT",
+      "completed": true
+    },
+    "displayClock": "90'+4'",
+    "period": 2,
     "home_score": 1,
     "away_score": 1
   },
   "affectedHull": {
-    "status_state": "post",
-    "status_name": "STATUS_FULL_TIME",
-    "completed": true,
-    "detail": "FT",
-    "display_clock": "",
-    "period": 0,
+    "type": {
+      "state": "post",
+      "name": "STATUS_FULL_TIME",
+      "description": "Full Time",
+      "shortDetail": "FT",
+      "completed": true
+    },
+    "displayClock": "90'+3'",
+    "period": 2,
     "home_score": 0,
     "away_score": 5
   },
@@ -122,5 +128,18 @@
     },
     "displayClock": "90'+4'",
     "period": 2
+  },
+  "affectedYork": {
+    "type": {
+      "state": "post",
+      "name": "STATUS_FULL_TIME",
+      "description": "Full Time",
+      "shortDetail": "FT",
+      "completed": true
+    },
+    "displayClock": "90'+5'",
+    "period": 2,
+    "home_score": 2,
+    "away_score": 2
   }
 }
