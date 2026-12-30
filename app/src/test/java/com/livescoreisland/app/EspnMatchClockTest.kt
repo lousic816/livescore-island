@@ -20,6 +20,11 @@ class EspnMatchClockTest {
         assertEquals("23′", result.label)
     }
 
+    @Test fun providerClockDoesNotRequirePeriodOrKickoffTime() {
+        val result = EspnMatchClock.parse(JSONObject("""{"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"LIVE"},"display_clock":"28:00","period":0,"kickoffTime":"2000-01-01T00:00:00Z"}"""))
+        assertEquals("28′", result.label)
+    }
+
     @Test fun halfTimeNeverShowsRunningMinute() {
         val result = EspnMatchClock.parse(status("halftime"))
         assertEquals("break", result.state)
