@@ -55,6 +55,7 @@ class FloatingScoreService : Service() {
         var clockBaseMinute: Int = 0, var clockStartedAt: Long = 0L, var clockPeriod: Int = 0, var clockView: TextView? = null,
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
+        var dataStale: Boolean = true, var lastUpdatedAt: Long = 0L,
         val scorers: MutableList<String> = mutableListOf()
     )
 
@@ -85,6 +86,7 @@ class FloatingScoreService : Service() {
             existing.kickoffTime = intent?.getStringExtra("kickoffTime") ?: existing.kickoffTime
             existing.eventTeam = intent?.getStringExtra("event_team") ?: existing.eventTeam
             existing.state = stateFrom(existing.detail, existing.state)
+            existing.dataStale = true
             if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
                 val updatedScore = intent.getStringExtra("score").orEmpty().split(" - ")
                 existing.homeScore = updatedScore.getOrNull(0) ?: existing.homeScore
@@ -295,7 +297,7 @@ class FloatingScoreService : Service() {
         // Clear any residual transform if an event animation was interrupted.
         root.translationX = 0f
         root.translationY = 0f
-        val live = item.state == "in"
+        val live = item.state == "in" && !item.dataStale
         item.eventBanner?.let { event ->
             val banner = label(event.uppercase(), 15f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
@@ -398,13 +400,21 @@ class FloatingScoreService : Service() {
         return match.groupValues[1].toIntOrNull() ?: 0
     }
 
+    private fun lastUpdatedLabel(item: Overlay): String {
+        val time = if (item.lastUpdatedAt > 0L)
+            java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(item.lastUpdatedAt))
+        else "—"
+        return "Last updated $time"
+    }
+
     private fun statusLabel(item: Overlay): String =
-        if (item.state == "break") "HALF-TIME" else item.detail.ifBlank { "—" }
+        if (item.dataStale) lastUpdatedLabel(item)
+        else if (item.state == "break") "HALF-TIME" else item.detail.ifBlank { "—" }
 
     private fun clockLabel(item: Overlay): String {
-        // Display only the latest clock/status received from ESPN. A local
-        // one-second ticker cannot know when the referee adds time or ends a half,
-        // so it must never manufacture 90+N / 45+N values.
+        if (item.dataStale) return lastUpdatedLabel(item)
+        // The match minute is supplied by ESPN only. The local ticker redraws
+        // the last confirmed label; it never advances the clock.
         if (item.state == "break") return "HALF-TIME"
         if (item.state != "in") return statusLabel(item)
         val detail = item.detail.trim()
@@ -744,19 +754,16 @@ class FloatingScoreService : Service() {
 
                     val matchData = root.optJSONObject("data")?.optJSONObject("match")
                     if (matchData != null) {
-                        val rawState = matchData.optString("status", "unknown")
-                        val providerDetail = matchData.optString("detail")
-                        val completed = matchData.optBoolean("completed", false)
-                        val canonicalState = normalizeProviderMatchState(rawState, providerDetail, completed)
-                        val canonicalDetail = when {
-                            canonicalState == "in" -> providerDetail.ifBlank { matchData.optString("clock").ifBlank { "LIVE" } }
-                            canonicalState == "break" -> "HALF-TIME"
-                            canonicalState == "post" -> "FT"
-                            canonicalState == "postponed" -> "POSTPONED"
-                            canonicalState == "cancelled" -> "CANCELLED"
-                            canonicalState == "pre" -> providerDetail.ifBlank { "SCHEDULED" }
-                            else -> providerDetail.ifBlank { "ESPN STATUS UNAVAILABLE" }
+                        val snapshot = EspnMatchClock.parse(matchData)
+                        if (snapshot.state == "unknown") throw IllegalStateException("ESPN returned no usable match state")
+                        val canonicalState = when (snapshot.state) {
+                            "in_progress" -> "in"
+                            "halftime" -> "break"
+                            "finished" -> "post"
+                            "not_started" -> "pre"
+                            else -> snapshot.state
                         }
+                        val canonicalDetail = snapshot.label
                         val homeScore = matchData.optInt("home_score", item.homeScore.toIntOrNull() ?: 0).toString()
                         val awayScore = matchData.optInt("away_score", item.awayScore.toIntOrNull() ?: 0).toString()
                         if (canonicalState != "unknown") {
@@ -769,6 +776,8 @@ class FloatingScoreService : Service() {
                                 item.state = canonicalState
                                 item.detail = canonicalDetail
                                 item.clockPeriod = matchData.optInt("period", item.clockPeriod)
+                                item.lastUpdatedAt = System.currentTimeMillis()
+                                item.dataStale = false
                                 val minute = parseMinute(canonicalDetail)
                                 if (minute > item.clockBaseMinute) {
                                     item.clockBaseMinute = minute
@@ -795,7 +804,15 @@ class FloatingScoreService : Service() {
                         }
                     }
                 } catch (_: Exception) {
-                    // Keep the last confirmed ESPN state; never manufacture a status on network failure.
+                    // A failed request (including HTTP 403) invalidates the live clock.
+                    // Preserve the last confirmed timestamp, but never keep showing LIVE.
+                    handler.post {
+                        if (overlays[item.id] !== item || item.pollVersion != version) return@post
+                        item.dataStale = true
+                        item.state = "unknown"
+                        item.detail = lastUpdatedLabel(item)
+                        render(item)
+                    }
                 }
                 try { Thread.sleep(7000) } catch (_: InterruptedException) { break }
             }
