@@ -8,8 +8,14 @@ import org.junit.Test
 
 class EspnMatchClockTest {
     private val samples: JSONObject by lazy {
-        val stream = javaClass.classLoader!!.getResourceAsStream("espn_status_samples.json")!!
-        JSONObject(stream.bufferedReader().use { it.readText() })
+        val classpathText = javaClass.getResourceAsStream("/espn_status_samples.json")
+            ?.bufferedReader()?.use { it.readText() }
+        val fileText = listOf(
+            java.io.File("src/test/resources/espn_status_samples.json"),
+            java.io.File("app/src/test/resources/espn_status_samples.json")
+        ).firstOrNull { it.isFile }?.readText()
+        JSONObject(classpathText ?: fileText
+            ?: throw IllegalStateException("Saved ESPN sample responses were not found"))
     }
 
     private fun status(name: String) = samples.getJSONObject(name)
