@@ -7,32 +7,47 @@ async function jsonFetch(url) {
  throw last||new Error('ESPN unavailable');
 }
 const s=v=>String(v??'');
+function normalizeEspnStatus(status, eventStatus={}) {
+ const type=status?.type||eventStatus?.type||{};
+ const rawState=s(type.state||'').trim().toLowerCase();
+ const name=s(type.name||type.description||'').trim().toLowerCase();
+ const detail=s(type.shortDetail||type.detail||type.description||'').trim();
+ const low=detail.toLowerCase();
+ const nonPlay=name.includes('postpon')||low.includes('postpon')||rawState.includes('postpon')?'postponed':
+  name.includes('cancel')||low.includes('cancel')||rawState.includes('cancel')?'cancelled':
+  name.includes('suspend')||low.includes('suspend')||rawState.includes('suspend')?'suspended':
+  name.includes('abandon')||low.includes('abandon')||rawState.includes('abandon')?'abandoned':
+  name.includes('delay')||low.includes('delay')||rawState.includes('delay')?'delayed':null;
+ if(nonPlay)return {state:nonPlay,label:nonPlay.toUpperCase(),completed:false};
+ const completed=type.completed===true||status.completed===true||eventStatus.completed===true||
+  rawState==='post'||name.includes('final')||name.includes('after_extra_time')||name.includes('after_penalties');
+ if(completed)return {state:'finished',label:'FT',completed:true};
+ if(rawState==='halftime'||rawState==='half_time'||rawState==='break'||name.includes('halftime')||name.includes('half-time')||low==='ht')
+  return {state:'halftime',label:'HALF-TIME',completed:false};
+ if(rawState==='pre'||rawState==='scheduled'||rawState==='not_started')
+  return {state:'not_started',label:'SCHEDULED',completed:false};
+ if(!['in','live','in_progress'].includes(rawState))
+  return {state:'unknown',label:'STATUS UNAVAILABLE',completed:false};
+ const displayClock=s(status.displayClock||status.display_clock||eventStatus.displayClock||'').trim();
+ const valid=/^(\\d{1,3})(?:\\+(\\d{1,2}))?['′]?$/.exec(detail);
+ const clock=/^(\\d{1,3}):(\\d{2})$/.exec(displayClock);
+ const minute=valid?(valid[2]?valid[1]+'+'+valid[2]+'′':valid[1]+'′'):
+  clock&&Number(clock[2])<60?Number(clock[1])+'′':null;
+ return {state:'in_progress',label:name.includes('penalt')||low.includes('penalt')?'PENALTIES':minute||'LIVE',completed:false};
+}
 function normalize(root){
  const out=[];
  for(const ev of root.events||[]){
   const c=ev.competitions?.[0];if(!c)continue;const ts=c.competitors||[];const h=ts.find(x=>x.homeAway==='home')||ts[0],a=ts.find(x=>x.homeAway==='away')||ts[1];if(!h||!a)continue;
-  const st=c.status||ev.status||{},ty=st.type||{},period=Number(st.period||0),clock=s(st.displayClock),state=s(ty.state||'').toLowerCase(),nm=s(ty.name||ty.description||ty.detail||'').toLowerCase();
-  // Canonical ESPN state. Resolve terminal and non-play states first, then
-  // distinguish the first-half break from resumed second-half play by period.
-  const completed=ty.completed===true||st.completed===true||ev.status?.type?.completed===true||
-   state==='post'||nm.includes('final')||nm.includes('full_time')||nm.includes('full time')||
-   nm.includes('after_extra_time')||nm.includes('after_penalties')||nm==='status_final';
-  const status=completed?'finished':
-   nm.includes('postpon')?'postponed':nm.includes('cancel')?'cancelled':nm.includes('delay')?'delayed':
-   state==='pre'?'not_started':
-   (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')&&period<2?'halftime':
-   state==='in'?'in_progress':
-   (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')?'halftime':'not_started';
-  // Keep ESPN's own human-readable clock/status ahead of the raw displayClock.
-  // displayClock is often only 45:00/90:00 and does not contain stoppage time.
-  const espnDetail=s(ty.shortDetail||ty.detail||ty.description||'');
-  const detail=status==='in_progress'?(espnDetail||clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||ty.description||(status==='postponed'?'POSTPONED':'Scheduled'));
+  const st=c.status||ev.status||{},ty=st.type||{},period=Number(st.period||0),clock=s(st.displayClock);
+  const normalized=normalizeEspnStatus(st,ev.status||{});
+  const status=normalized.state,detail=normalized.label,completed=normalized.completed;
   const lg=ev.league||root.leagues?.find?.(x=>s(x.abbreviation)===s(ev.league?.abbreviation))||{};
   // ESPN's all-soccer scoreboard often omits event.league. Its event UID
   // still carries the competition slug (for example ~l:eng.1~).
   const uidLeague=s(ev.uid).match(/~l:([^~]+)/)?.[1]||'';
   const code=s(lg.abbreviation||uidLeague||'all');
-  out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail,description:s(ty.description),short_detail:s(ty.shortDetail),status_name:s(ty.name),status_state:state,completed:ty.completed===true||st.completed===true},_espn:{league:code,id:s(ev.id),date:s(ev.date)}});
+  out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail,description:s(ty.description),short_detail:s(ty.shortDetail),display_clock:clock,status_name:s(ty.name),status_state:s(ty.state),completed},_espn:{league:code,id:s(ev.id),date:s(ev.date)}});
  }
  return out;
 }
@@ -52,23 +67,16 @@ module.exports=async({req,res,log,error})=>{
    const es=comp.status||d.header?.status||{};
    const typ=es.type||{};
    const period=Number(es.period||0);
-   const state=s(typ.state||'').toLowerCase();
-   const label=s(typ.name||typ.description||typ.detail||'').toLowerCase();
-   const completed=typ.completed===true||es.completed===true||state==='post'||
-     label.includes('final')||label.includes('full time')||label.includes('full_time');
-   const matchStatus=completed?'finished':
-     (label.includes('halftime')||label.includes('half-time')||label==='ht')&&period<2?'halftime':
-     state==='in'?'in_progress':
-     state==='pre'?'not_started':
-     (label.includes('halftime')||label.includes('half-time')||label==='ht')?'halftime':'unknown';
-   const matchDetail=matchStatus==='finished'?'FT':matchStatus==='halftime'?'HALF-TIME':
-     s(typ.shortDetail||typ.detail||typ.description||es.displayClock||'');
+   const normalized=normalizeEspnStatus(es,d.header?.status||{});
+   const matchStatus=normalized.state;
+   const matchDetail=normalized.label;
+   const completed=normalized.completed;
    const teams=comp.competitors||[];
    const home=teams.find(x=>x.homeAway==='home')||teams[0]||{};
    const away=teams.find(x=>x.homeAway==='away')||teams[1]||{};
-   const match={id,status:matchStatus,detail:matchDetail,period,clock:s(es.displayClock||es.clock?.displayValue||''),
+   const match={id,status:matchStatus,detail:matchDetail,period,clock:s(es.displayClock||es.clock?.displayValue||''),display_clock:s(es.displayClock||''),short_detail:s(typ.shortDetail||''),
      home_score:Number(home.score??0),away_score:Number(away.score??0),completed,
-     status_name:s(typ.name),status_state:state,start_time:s(comp.date||'')};
+     status_name:s(typ.name),status_state:s(typ.state),start_time:s(comp.date||'')};
    const collections=[d.plays,d.keyEvents,d.scoringPlays,d.commentary?.items,d.commentary].filter(Array.isArray);
    const seen=new Set(),timeline=[];
    for(const rows of collections)for(const [i,x] of rows.entries()){
