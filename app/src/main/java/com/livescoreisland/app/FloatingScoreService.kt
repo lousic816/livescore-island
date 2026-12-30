@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 private data class DetectedPlay(val id: String, val text: String, val team: String?, val scoring: Boolean, val scorer: String?, val minute: String)
+private data class GoalNotice(val id: String, val scorer: String, val minute: String, val team: String)
 
 class FloatingScoreService : Service() {
     private lateinit var wm: WindowManager
@@ -55,7 +56,10 @@ class FloatingScoreService : Service() {
         var eventRunning: Boolean = false, var eventToken: Int = 0, var eventType: String = "",
         var kickoffTime: String = "", var eventTeam: String = "home", var popupWidth: Int = 156,
         var dataStale: Boolean = true, var lastUpdatedAt: Long = 0L,
-        val scorers: MutableList<String> = mutableListOf()
+        val scorers: MutableList<String> = mutableListOf(),
+        var goalsPrimed: Boolean = false,
+        val seenGoalIds: MutableSet<String> = mutableSetOf(),
+        val goalQueue: java.util.ArrayDeque<GoalNotice> = java.util.ArrayDeque()
     )
 
     override fun onCreate() {
@@ -79,6 +83,7 @@ class FloatingScoreService : Service() {
         val league = intent?.getStringExtra("league").orEmpty()
         val existing = overlays[id]
         if (existing != null) {
+            loadSeenGoals(existing)
             existing.homeScore = intent?.getStringExtra("score")?.substringBefore(" - ") ?: existing.homeScore
             existing.awayScore = intent?.getStringExtra("score")?.substringAfter(" - ") ?: existing.awayScore
             existing.detail = intent?.getStringExtra("status") ?: existing.detail
@@ -115,6 +120,7 @@ class FloatingScoreService : Service() {
             eventTeam = intent?.getStringExtra("event_team") ?: "home",
             popupWidth = 164
         )
+        loadSeenGoals(item)
         overlays[id] = item
         attach(item)
         if (intent?.getBooleanExtra("simulate_goal", false) == true || intent?.getBooleanExtra("simulate_event", false) == true) {
@@ -512,76 +518,153 @@ class FloatingScoreService : Service() {
         }
     }
 
-    private inner class GoalFlightView(context: android.content.Context, private val tint: Int) : View(context) {
-        private val trail = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND; strokeWidth = dp(3).toFloat() }
-        private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint; alpha = 65 }
-        private val ball = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        private val seam = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(25, 40, 55); style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat() }
+    private fun goalPrefsKey(item: Overlay) = "seen_goals_${item.id}"
+    private fun loadSeenGoals(item: Overlay) {
+        val prefs = getSharedPreferences("goal_event_history", MODE_PRIVATE)
+        item.seenGoalIds.addAll(prefs.getStringSet(goalPrefsKey(item), emptySet()) ?: emptySet())
+        item.goalsPrimed = item.seenGoalIds.isNotEmpty()
+    }
+    private fun saveSeenGoals(item: Overlay) {
+        getSharedPreferences("goal_event_history", MODE_PRIVATE).edit()
+            .putStringSet(goalPrefsKey(item), item.seenGoalIds.toSet()).apply()
+    }
+    private fun isConfirmedGoal(type: String, comment: String): Boolean {
+        val t = type.lowercase()
+        val c = comment.lowercase()
+        if (listOf("no goal", "goal disallowed", "overturned", "cancelled", "canceled", "var review").any { c.contains(it) }) return false
+        return t.contains("goal") || Regex("\\b(scored|own goal|penalty goal)\\b").containsMatchIn(c)
+    }
+    private fun queueConfirmedGoals(item: Overlay, timeline: org.json.JSONArray, recovering: Boolean) {
+        val found = mutableListOf<GoalNotice>()
+        for (i in 0 until timeline.length()) {
+            val row = timeline.optJSONObject(i) ?: continue
+            val type = row.optString("type")
+            val comment = row.optString("comment")
+            if (!isConfirmedGoal(type, comment)) continue
+            val id = row.optString("id").ifBlank { "$type|$comment|${row.optString("match_time")}" }
+            val scorer = row.optString("scorer").ifBlank { scorerFromDescription(comment).orEmpty() }
+            val minute = row.optString("match_time").ifBlank { " " }
+            val team = if (row.optString("team").equals(item.away, true)) "away" else "home"
+            found.add(GoalNotice(id, scorer, minute, team))
+        }
+        if (!item.goalsPrimed || recovering) {
+            found.forEach { item.seenGoalIds.add(it.id) }
+            item.goalsPrimed = true
+            saveSeenGoals(item)
+            return
+        }
+        found.forEach { notice ->
+            if (item.seenGoalIds.add(notice.id)) item.goalQueue.addLast(notice)
+        }
+        if (found.isNotEmpty()) saveSeenGoals(item)
+        drainGoalQueue(item)
+    }
+    private fun drainGoalQueue(item: Overlay) {
+        if (item.eventRunning || item.goalQueue.isEmpty() || overlays[item.id] !== item) return
+        val notice = item.goalQueue.removeFirst()
+        item.eventTeam = notice.team
+        val detail = listOf(notice.scorer, notice.minute).filter { it.isNotBlank() }.joinToString(" • ")
+        playGoalAnimation(item, detail)
+    }
+    private inner class GoalFlightView(context: android.content.Context, private val tint: Int, private val detail: String) : View(context) {
         var progress = 0f
             set(value) { field = value; invalidate() }
-
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val y = height * .5f - (kotlin.math.sin(progress * Math.PI).toFloat() * dp(3))
-            val start = dp(12).toFloat()
-            val end = width - dp(5).toFloat()
-            val x = start + (end - start) * progress
-            val goalX = width - dp(10).toFloat()
-            val goalTop = y - dp(11).toFloat()
-            val goalBottom = y + dp(11).toFloat()
-            val netPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE; alpha = 105; style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat()
+            val w = width.toFloat(); val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val centerY = h * .48f
+            val netX = w * .86f
+            val ballPhase = (progress / .55f).coerceIn(0f, 1f)
+            val x = w * .10f + (netX - w * .10f) * ballPhase
+            val y = centerY - kotlin.math.sin(ballPhase * Math.PI).toFloat() * dp(5)
+            paint.color = Color.WHITE; paint.alpha = 180
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1).toFloat()
+            val shake = if (progress >= .52f && progress <= .78f) kotlin.math.sin((progress - .52f) * 42.0).toFloat() * dp(3) else 0f
+            canvas.drawLine(netX, centerY-dp(13), netX, centerY+dp(13), paint)
+            canvas.drawLine(netX-dp(13), centerY-dp(13), netX, centerY-dp(13), paint)
+            canvas.drawLine(netX-dp(13), centerY+dp(13), netX, centerY+dp(13), paint)
+            for (n in 1..4) {
+                val nx = netX - dp(n*3).toFloat() + shake
+                canvas.drawLine(nx, centerY-dp(13), nx, centerY+dp(13), paint)
             }
-            canvas.drawLine(goalX, goalTop, goalX, goalBottom, netPaint)
-            canvas.drawLine(goalX - dp(8), goalTop, goalX, goalTop, netPaint)
-            canvas.drawLine(goalX - dp(8), goalBottom, goalX, goalBottom, netPaint)
-            for (n in 1..3) {
-                val nx = goalX - dp(n * 2).toFloat()
-                canvas.drawLine(nx, goalTop, nx, goalBottom, netPaint.apply { alpha = (75 + progress * 65).toInt() })
+            if (progress < .57f) {
+                paint.style = Paint.Style.FILL; paint.color = tint; paint.alpha = 75
+                canvas.drawCircle(x, y, dp(10).toFloat(), paint)
+                paint.color = Color.WHITE; paint.alpha = 255
+                canvas.drawCircle(x, y, dp(5).toFloat(), paint)
+                paint.color = Color.rgb(25,40,55); paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1).toFloat()
+                canvas.drawCircle(x, y, dp(3).toFloat(), paint)
             }
-            canvas.drawLine(goalX - dp(8), y, goalX, y + (progress * dp(3)), netPaint)
-            trail.shader = LinearGradient(start, y, x.coerceAtLeast(start + 1f), y,
-                intArrayOf(Color.TRANSPARENT, tint, Color.WHITE), null, Shader.TileMode.CLAMP)
-            canvas.drawLine(start, y, x, y, glow.apply { strokeWidth = dp(9).toFloat() })
-            canvas.drawLine(start, y, x, y, trail)
-            trail.shader = null
-            val radius = dp(6).toFloat()
-            canvas.drawCircle(x, y, radius * 1.8f, glow)
-            canvas.drawCircle(x, y, radius, ball)
-            canvas.save()
-            canvas.translate(x, y)
-            canvas.rotate(progress * 720f)
-            canvas.drawOval(-radius * .48f, -radius, radius * .48f, radius, seam)
-            val seamPath = Path().apply {
-                moveTo(-radius * .85f, -radius * .25f); quadTo(0f, 0f, radius * .85f, radius * .25f)
-                moveTo(-radius * .85f, radius * .25f); quadTo(0f, 0f, radius * .85f, -radius * .25f)
+            if (progress >= .52f && progress < .82f) {
+                val alpha = (255 * (1f - kotlin.math.abs(progress-.67f)/.15f).coerceIn(0f,1f)).toInt()
+                paint.style = Paint.Style.FILL; paint.color = tint; paint.alpha = (alpha*.22f).toInt()
+                canvas.drawRoundRect(w*.18f, h*.10f, w*.82f, h*.88f, dp(10).toFloat(), dp(10).toFloat(), paint)
+                paint.color = Color.WHITE; paint.alpha = alpha; paint.textAlign = Paint.Align.CENTER
+                paint.typeface = Typeface.DEFAULT_BOLD; paint.textSize = dp(19).toFloat()
+                canvas.drawText("GOAL!", w*.5f, h*.58f, paint)
             }
-            canvas.drawPath(seamPath, seam)
-            canvas.restore()
+            if (progress >= .78f) {
+                val alpha = (255*((progress-.78f)/.22f).coerceIn(0f,1f)).toInt()
+                paint.style = Paint.Style.FILL; paint.color = tint; paint.alpha = (alpha*.55f).toInt()
+                canvas.drawRoundRect(w*.12f, h*.20f, w*.88f, h*.80f, dp(7).toFloat(), dp(7).toFloat(), paint)
+                paint.color = Color.WHITE; paint.alpha = alpha; paint.textAlign = Paint.Align.CENTER
+                paint.typeface = Typeface.DEFAULT_BOLD; paint.textSize = dp(10).toFloat()
+                canvas.drawText(detail.ifBlank { "GOAL CONFIRMED" }.take(30), w*.5f, h*.55f, paint)
+            }
         }
     }
-
-    private fun animateGoalFlight(item: Overlay, root: LinearLayout, token: Int, onEnd: () -> Unit) {
-        val tint = if (item.eventTeam.equals("away", true)) Color.rgb(78, 190, 155) else blue
-        val flight = GoalFlightView(this, tint)
-        root.addView(flight, 0, LinearLayout.LayoutParams(-1, dp(30)))
-        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 920L
-            addUpdateListener { flight.progress = it.animatedValue as Float }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (item.eventToken != token || overlays[item.id] !== item) return
-                    root.removeView(flight)
-                    onEnd()
+    private fun playGoalAnimation(item: Overlay, detail: String) {
+        val root = item.view ?: return
+        item.eventRunning = true
+        item.eventType = "goal"
+        val token = ++item.eventToken
+        val flight = GoalFlightView(this, if (item.eventTeam.equals("away", true)) Color.rgb(78,190,155) else blue, detail)
+        val start = {
+            if (item.eventToken == token && overlays[item.id] === item) {
+                flight.layout(0, 0, root.width, root.height)
+                root.overlay.add(flight)
+                if (Build.VERSION.SDK_INT >= 26 && !ValueAnimator.areAnimatorsEnabled()) {
+                    flight.progress = 0.67f
+                    handler.postDelayed({
+                        root.overlay.remove(flight)
+                        item.eventRunning = false
+                        drainGoalQueue(item)
+                    }, 650L)
+                } else {
+                    ValueAnimator.ofFloat(0f,1f).apply {
+                        duration = 3000L
+                        addUpdateListener { flight.progress = it.animatedValue as Float }
+                        addListener(object : android.animation.AnimatorListenerAdapter() {
+                            override fun onAnimationEnd(animation: android.animation.Animator) {
+                                root.overlay.remove(flight)
+                                if (item.eventToken == token && overlays[item.id] === item) {
+                                    item.eventRunning = false
+                                    drainGoalQueue(item)
+                                }
+                            }
+                            override fun onAnimationCancel(animation: android.animation.Animator) {
+                                root.overlay.remove(flight)
+                            }
+                        })
+                    }.start()
                 }
-            })
+            }
         }
-        animator.start()
+        if (root.width > 0 && root.height > 0) start() else root.post { start() }
     }
 
     private fun playEventSequence(item: Overlay, rawType: String, detail: String) {
         if (item.eventRunning) return
         val type = rawType.lowercase()
+        if (type == "goal") {
+            val demoId = "manual-demo-${System.currentTimeMillis()}"
+            item.goalQueue.addLast(GoalNotice(demoId, scorerFromDescription(detail.substringBefore("•")).orEmpty(),
+                detail.substringAfter("•", "").trim(), item.eventTeam))
+            drainGoalQueue(item)
+            return
+        }
         item.eventRunning = true
         item.eventType = type
         val token = ++item.eventToken
@@ -650,10 +733,10 @@ class FloatingScoreService : Service() {
                 item.eventBanner = null
                 item.eventRunning = false
                 root.animate().cancel()
-                root.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(260L).withEndAction {
-                    root.background = popupBackground()
-                    render(item)
-                }.start()
+                root.scaleX = 1f; root.scaleY = 1f; root.alpha = 1f
+                root.background = popupBackground()
+                render(item)
+                drainGoalQueue(item)
                 return
             }
             item.eventBanner = stages[index]
@@ -764,7 +847,7 @@ class FloatingScoreService : Service() {
                             handler.post {
                                 if (overlays[item.id] !== item || item.pollVersion != version) return@post
                                 val previousState = item.state
-                                val oldScore = item.homeScore + "-" + item.awayScore
+                                val recovering = item.dataStale
                                 item.homeScore = homeScore
                                 item.awayScore = awayScore
                                 item.state = canonicalState
@@ -772,14 +855,9 @@ class FloatingScoreService : Service() {
                                 item.lastUpdatedAt = System.currentTimeMillis()
                                 item.dataStale = false
                                 render(item)
-                                val newScore = item.homeScore + "-" + item.awayScore
-                                val oldTotal = oldScore.substringBefore("-").toIntOrNull()?.plus(oldScore.substringAfter("-", "").toIntOrNull() ?: 0) ?: 0
-                                val newTotal = item.homeScore.toIntOrNull()?.plus(item.awayScore.toIntOrNull() ?: 0) ?: oldTotal
-                                if (newTotal > oldTotal) {
-                                    playEventSequence(item, "goal", "SCORE UPDATE • ${canonicalDetail}")
-                                } else if (newScore != oldScore) {
-                                    playEventSequence(item, "var_overturned", "SCORE CORRECTED • ${canonicalDetail}")
-                                } else if (previousState != canonicalState) {
+                                val timeline = root.optJSONObject("data")?.optJSONArray("timeline") ?: org.json.JSONArray()
+                                queueConfirmedGoals(item, timeline, recovering)
+                                if (previousState != canonicalState) {
                                     val event = when (canonicalState) {
                                         "break" -> "halftime"
                                         "in" -> if (previousState == "break") "secondhalf" else "kickoff"
