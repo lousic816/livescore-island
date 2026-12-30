@@ -98,6 +98,32 @@ class LocalDateBehaviourTest {
     }
 
     @Test
+    fun futureKickoffCannotBeClassifiedAsLive() {
+        val now = java.time.Instant.parse("2026-12-30T05:55:00Z").toEpochMilli()
+        assertEquals(
+            "pre",
+            normalizeProviderMatchState(
+                "in_progress", "5'", false,
+                "2026-12-30T08:40:00Z", now
+            )
+        )
+        assertEquals(
+            "in",
+            normalizeProviderMatchState(
+                "in_progress", "5'", false,
+                "2026-12-30T05:40:00Z", now
+            )
+        )
+        assertEquals(
+            "post",
+            normalizeProviderMatchState(
+                "finished", "FT", true,
+                "2026-12-30T08:40:00Z", now
+            )
+        )
+    }
+
+    @Test
     fun dateKeyParsingRoundTripsAtLocalMidnight() = withTimeZone("Africa/Blantyre") {
         val parsed = parseLocalDateKey("20270101")!!
         assertEquals("20270101", localDateKey(parsed))
