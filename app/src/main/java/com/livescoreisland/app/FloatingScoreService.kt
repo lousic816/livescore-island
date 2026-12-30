@@ -413,21 +413,22 @@ class FloatingScoreService : Service() {
             return "$base+$extra′"
         }
         val elapsed = ((SystemClock.elapsedRealtime() - item.clockStartedAt).coerceAtLeast(0L) / 60_000L).toInt()
-        val totalMinute = item.clockBaseMinute + elapsed
-        // Use ESPN's period to format added time even when its detail only says 45' or 90'.
+        // ESPN sometimes freezes its display clock at 45:00/90:00 while stoppage
+        // time is being played. Never let our local ticker invent +30 or +40
+        // minutes from that frozen value. Added time is shown only when ESPN
+        // explicitly supplies a 45+N / 90+N clock above.
         val period = item.clockPeriod.takeIf { it > 0 } ?: when {
             item.clockBaseMinute >= 90 -> 2
-            item.clockBaseMinute in 45..59 -> 1
+            item.clockBaseMinute >= 45 -> 1
             else -> 0
         }
-        val stoppageBase = when {
-            period == 1 && totalMinute >= 45 -> 45
-            period == 2 && totalMinute >= 90 -> 90
-            else -> 0
+        val hardLimit = when (period) {
+            1 -> 45
+            2 -> 90
+            else -> Int.MAX_VALUE
         }
-        return if (stoppageBase > 0 && totalMinute > stoppageBase) {
-            "${stoppageBase}+${totalMinute - stoppageBase}′"
-        } else "${totalMinute}′"
+        val totalMinute = (item.clockBaseMinute + elapsed).coerceAtMost(hardLimit)
+        return "${totalMinute}′"
     }
 
     private val clockTicker = object : Runnable {
