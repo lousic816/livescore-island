@@ -247,6 +247,29 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         overlayHint.addView(label("Hold a match for options  ›", 9f, muted, false))
         content.addView(overlayHint)
+        content.addView(space(7))
+        content.addView(actionButton("TEST GOAL ANIMATION  •  DEMO ONLY", false) {
+            if (!Settings.canDrawOverlays(this)) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                Toast.makeText(this, "Allow display over other apps, then tap TEST GOAL ANIMATION again.", Toast.LENGTH_LONG).show()
+            } else {
+                startForegroundService(Intent(this, FloatingScoreService::class.java).apply {
+                    putExtra("event", "lousic-demo-goal")
+                    putExtra("league", "DEMO")
+                    putExtra("home", "LOUSIC FC")
+                    putExtra("away", "VISITORS")
+                    putExtra("homeLogo", "")
+                    putExtra("awayLogo", "")
+                    putExtra("score", "1 - 0")
+                    putExtra("status", "LIVE")
+                    putExtra("fake", true)
+                    putExtra("simulate_goal", true)
+                    putExtra("event_type", "goal")
+                    putExtra("event_team", "home")
+                    putExtra("event_detail", "Demo Scorer • 67′")
+                })
+            }
+        }, LinearLayout.LayoutParams(-1, dp(42)))
         content.addView(space(11))
 
         matchList = LinearLayout(this).apply {
