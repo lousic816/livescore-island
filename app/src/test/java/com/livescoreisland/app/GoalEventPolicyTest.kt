@@ -35,4 +35,11 @@ class GoalEventPolicyTest {
         assertTrue(result.newlyConfirmedIds.isEmpty())
         assertEquals(setOf("g1"), result.seenIds)
     }
+
+    @Test fun secondPollCannotReplayAnAlreadyConsumedGoalId() {
+        val first = GoalEventPolicy.classify(listOf("g9"), emptySet(), true, false)
+        val second = GoalEventPolicy.classify(listOf("g9"), first.seenIds, first.primed, false)
+        assertEquals(listOf("g9"), first.newlyConfirmedIds)
+        assertTrue(second.newlyConfirmedIds.isEmpty())
+    }
 }
