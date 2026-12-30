@@ -714,7 +714,15 @@ class FloatingScoreService : Service() {
         thread(name = "score-${item.id}") {
             while (overlays[item.id] === item && item.pollVersion == version) {
                 try {
-                    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    // Poll the ESPN date on which this exact fixture started.
+                    // Using the phone's current date breaks pinned matches after midnight:
+                    // ESPN moves the fixture into yesterday's scoreboard at UTC boundaries.
+                    val fixtureDate = item.kickoffTime.take(10).takeIf {
+                        Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it)
+                    }
+                    val date = fixtureDate ?: java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply {
+                        timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    }.format(java.util.Date())
                     val query = "feed=daily&date=" + java.net.URLEncoder.encode(date, "UTF-8")
                     val execution = JSONObject()
                         .put("body", "").put("async", false).put("path", "/?$query")
