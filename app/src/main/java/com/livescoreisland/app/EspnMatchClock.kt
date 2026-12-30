@@ -16,6 +16,7 @@ internal data class EspnClockSnapshot(
  */
 internal object EspnMatchClock {
     private val validDetail = Regex("^(\\d{1,3})(?:\\+(\\d{1,2}))?['′]?$")
+    private val addedDisplayClock = Regex("^(\\d{1,3})['′]\\s*\\+\\s*(\\d{1,2})['′]?$")
     private val displayClock = Regex("^(\\d{1,3}):(\\d{2})$")
 
     fun parse(status: JSONObject, eventCompleted: Boolean = false): EspnClockSnapshot {
@@ -78,6 +79,8 @@ internal object EspnMatchClock {
             return if (added.isNotEmpty()) "$base+$added′" else "$base′"
         }
         // ESPN displayClock is the provider's match clock, not elapsed time since kickoff.
+        val addedClock = addedDisplayClock.matchEntire(clock.trim())
+        if (addedClock != null) return "${addedClock.groupValues[1]}+${addedClock.groupValues[2]}′"
         val parsed = displayClock.matchEntire(clock.trim()) ?: return null
         val inPeriod = parsed.groupValues[1].toIntOrNull() ?: return null
         val seconds = parsed.groupValues[2].toIntOrNull() ?: return null
