@@ -66,6 +66,9 @@ internal object EspnMatchClock {
         return EspnClockSnapshot("in", label, minute, false)
     }
 
+    fun failed(lastUpdatedTime: String): EspnClockSnapshot =
+        EspnClockSnapshot("unknown", "Last updated $lastUpdatedTime", null, false, stale = true)
+
     private fun minuteFromProvider(detail: String, clock: String, period: Int): String? {
         val candidate = detail.trim().removeSuffix("’")
         val valid = validDetail.matchEntire(candidate)
