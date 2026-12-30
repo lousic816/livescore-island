@@ -23,9 +23,12 @@ function normalize(root){
    (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')&&period<2?'halftime':
    state==='in'?'in_progress':
    (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')?'halftime':'not_started';
-  const detail=status==='in_progress'?(clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||(status==='postponed'?'POSTPONED':'Scheduled'));
+  // Keep ESPN's own human-readable clock/status ahead of the raw displayClock.
+  // displayClock is often only 45:00/90:00 and does not contain stoppage time.
+  const espnDetail=s(ty.shortDetail||ty.detail||ty.description||'');
+  const detail=status==='in_progress'?(espnDetail||clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||ty.description||(status==='postponed'?'POSTPONED':'Scheduled'));
   const lg=ev.league||root.leagues?.[0]||{},code=s(lg.abbreviation||'all');
-  out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail},_espn:{league:code,id:s(ev.id)}});
+  out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail,description:s(ty.description),short_detail:s(ty.shortDetail),status_name:s(ty.name),status_state:state,completed:ty.completed===true||st.completed===true},_espn:{league:code,id:s(ev.id),date:s(ev.date)}});
  }
  return out;
 }
@@ -34,7 +37,27 @@ module.exports=async({req,res,log,error})=>{
  const p=req.query||{},feed=s(p.feed||'daily').toLowerCase(),date=s(p.date||new Date().toISOString().slice(0,10)).replace(/-/g,''),league=s(p.league||'all').toLowerCase(),key=`${feed}:${date}:${p.matchId||''}:${league}`,old=cache.get(key);if(old&&Date.now()-old.at<5000)return res.json(old.value);
  try{
   if(['daily','live','competitions'].includes(feed)){const root=await jsonFetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${encodeURIComponent(date)}&limit=500`),summaries=normalize(root),value=feed==='competitions'?{ok:true,provider:'ESPN',feed,data:{competitions:competitions(root)}}:{ok:true,provider:'ESPN',feed,generatedAt:new Date().toISOString(),data:{summaries,providers:{espn:true},count:summaries.length}};cache.set(key,{at:Date.now(),value});return res.json(value);}
-  if(feed==='match'){const id=s(p.matchId).replace(/^espn:/,'');if(!/^\d+$/.test(id))return res.json({ok:false,error:'A valid ESPN match ID is required.'},400);const d=await jsonFetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(league)}/summary?event=${encodeURIComponent(id)}`),plays=d.plays||d.keyEvents||[];return res.json({ok:true,provider:'ESPN',feed,data:{timeline:plays.map((x,i)=>({id:s(x.id||i),type:x.type?.text||x.type?.name||'EVENT',comment:x.text||x.shortText||'Match event',match_time:x.clock?.displayValue||x.clock?.value||''}))}});}
+  if(feed==='match'){
+   const id=s(p.matchId).replace(/^espn:/,'');
+   if(!/^\d+$/.test(id))return res.json({ok:false,error:'A valid ESPN match ID is required.'},400);
+   const slugs=[league,'all'].filter((v,i,a)=>v&&a.indexOf(v)===i);
+   let d=null,lastError=null;
+   for(const slug of slugs){try{d=await jsonFetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${encodeURIComponent(slug)}/summary?event=${encodeURIComponent(id)}`);if(d&&(d.plays||d.keyEvents||d.scoringPlays||d.commentary))break;}catch(e){lastError=e;}}
+   if(!d)throw lastError||new Error('ESPN match summary unavailable');
+   const collections=[d.plays,d.keyEvents,d.scoringPlays,d.commentary?.items,d.commentary].filter(Array.isArray);
+   const seen=new Set(),timeline=[];
+   for(const rows of collections)for(const [i,x] of rows.entries()){
+    if(!x||typeof x!=='object')continue;
+    const type=typeof x.type==='string'?x.type:(x.type?.text||x.type?.name||x.type?.abbreviation||'EVENT');
+    const comment=s(x.text||x.shortText||x.description||x.headline||x.commentary||'');
+    const time=s(x.clock?.displayValue||x.clock?.value||x.time?.displayValue||x.period?.displayName||'');
+    if(!comment)continue;
+    const key=s(x.id||'')+'|'+time+'|'+comment;
+    if(seen.has(key))continue;seen.add(key);
+    timeline.push({id:s(x.id||timeline.length),type,comment,match_time:time});
+   }
+   return res.json({ok:true,provider:'ESPN',feed,data:{timeline}});
+  }
   return res.json({ok:false,error:'Unknown feed.'},400);
  }catch(e){error(`ESPN feed ${feed} failed: ${e.message}`);return res.json({ok:false,provider:'ESPN',error:'ESPN football data is temporarily unavailable.',upstreamStatus:e.message},502);}
 };
