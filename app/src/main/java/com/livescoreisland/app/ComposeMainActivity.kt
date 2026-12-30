@@ -216,19 +216,17 @@ internal fun normalizeProviderMatchState(rawStatus: String, detail: String, comp
     val raw = rawStatus.trim().lowercase().replace('-', '_').replace(' ', '_')
     val labels = detail.trim().lowercase()
     return when {
-        completed || raw in setOf("finished", "finish", "complete", "completed", "ended", "closed",
-            "full_time", "fulltime", "final", "after_extra_time", "after_penalties", "aet", "ap") ||
-            labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
-            labels == "ft" || labels.contains("match finished") || labels.contains("after extra time") ||
-            labels.contains("after penalties") -> "post"
+        // Non-play outcomes must win even when ESPN reports terminal state=post.
         raw.contains("postpon") || labels.contains("postpon") -> "postponed"
         raw.contains("cancel") || labels.contains("cancel") -> "cancelled"
         raw.contains("suspend") || labels.contains("suspend") -> "suspended"
         raw.contains("abandon") || labels.contains("abandon") -> "abandoned"
         raw.contains("delay") || labels.contains("delay") -> "delayed"
-        // Machine state wins over stale display text: a scheduled match must
-        // never inherit a cached HT label, and an in-progress match must not
-        // remain at half-time after the second half has started.
+        completed || raw in setOf("finished", "finish", "complete", "completed", "ended", "closed",
+            "post", "full_time", "fulltime", "final", "after_extra_time", "after_penalties", "aet", "ap") ||
+            labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
+            labels == "ft" || labels.contains("match finished") || labels.contains("after extra time") ||
+            labels.contains("after penalties") -> "post"
         raw in setOf("in_progress", "live", "in") -> "in"
         raw in setOf("not_started", "scheduled", "pre") -> "pre"
         raw in setOf("halftime", "half_time", "break") -> "break"
