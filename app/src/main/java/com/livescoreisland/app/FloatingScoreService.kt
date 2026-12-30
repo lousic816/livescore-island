@@ -522,11 +522,12 @@ class FloatingScoreService : Service() {
     private fun loadSeenGoals(item: Overlay) {
         val prefs = getSharedPreferences("goal_event_history", MODE_PRIVATE)
         item.seenGoalIds.addAll(prefs.getStringSet(goalPrefsKey(item), emptySet()) ?: emptySet())
-        item.goalsPrimed = item.seenGoalIds.isNotEmpty()
+        item.goalsPrimed = prefs.getBoolean("primed_${item.id}", false) || item.seenGoalIds.isNotEmpty()
     }
     private fun saveSeenGoals(item: Overlay) {
         getSharedPreferences("goal_event_history", MODE_PRIVATE).edit()
-            .putStringSet(goalPrefsKey(item), item.seenGoalIds.toSet()).apply()
+            .putStringSet(goalPrefsKey(item), item.seenGoalIds.toSet())
+            .putBoolean("primed_${item.id}", item.goalsPrimed).apply()
     }
     private fun isConfirmedGoal(type: String, comment: String): Boolean {
         val t = type.lowercase()
@@ -566,7 +567,7 @@ class FloatingScoreService : Service() {
         val detail = listOf(notice.scorer, notice.minute).filter { it.isNotBlank() }.joinToString(" • ")
         playGoalAnimation(item, detail)
     }
-    private inner class GoalFlightView(context: android.content.Context, private val tint: Int, private val detail: String) : View(context) {
+    private inner class GoalFlightView(context: android.content.Context, private val tint: Int, private val detail: String, private val score: String) : View(context) {
         var progress = 0f
             set(value) { field = value; invalidate() }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -610,8 +611,12 @@ class FloatingScoreService : Service() {
                 paint.style = Paint.Style.FILL; paint.color = tint; paint.alpha = (alpha*.55f).toInt()
                 canvas.drawRoundRect(w*.12f, h*.20f, w*.88f, h*.80f, dp(7).toFloat(), dp(7).toFloat(), paint)
                 paint.color = Color.WHITE; paint.alpha = alpha; paint.textAlign = Paint.Align.CENTER
-                paint.typeface = Typeface.DEFAULT_BOLD; paint.textSize = dp(10).toFloat()
-                canvas.drawText(detail.ifBlank { "GOAL CONFIRMED" }.take(30), w*.5f, h*.55f, paint)
+                paint.typeface = Typeface.DEFAULT_BOLD; paint.textSize = dp(8).toFloat()
+                canvas.drawText(detail.ifBlank { "GOAL CONFIRMED" }.take(30), w*.5f, h*.34f, paint)
+                paint.color = tint; paint.alpha = (alpha*.72f).toInt(); paint.style = Paint.Style.FILL
+                canvas.drawRoundRect(w*.28f, h*.48f, w*.72f, h*.94f, dp(6).toFloat(), dp(6).toFloat(), paint)
+                paint.color = Color.WHITE; paint.alpha = alpha; paint.textSize = dp(12).toFloat()
+                canvas.drawText(score, w*.5f, h*.80f, paint)
             }
         }
     }
@@ -620,7 +625,7 @@ class FloatingScoreService : Service() {
         item.eventRunning = true
         item.eventType = "goal"
         val token = ++item.eventToken
-        val flight = GoalFlightView(this, if (item.eventTeam.equals("away", true)) Color.rgb(78,190,155) else blue, detail)
+        val flight = GoalFlightView(this, if (item.eventTeam.equals("away", true)) Color.rgb(78,190,155) else blue, detail, item.homeScore + " – " + item.awayScore)
         val start = {
             if (item.eventToken == token && overlays[item.id] === item) {
                 flight.layout(0, 0, root.width, root.height)
