@@ -212,7 +212,7 @@ internal fun normalizeEspnMatchState(rawState: String, rawDetail: String, rawNam
     }
 }
 
-internal fun normalizeProviderMatchState(rawStatus: String, detail: String, completed: Boolean = false): String {
+internal fun normalizeProviderMatchState(rawStatus: String, detail: String, completed: Boolean = false, startTime: String = "", nowMillis: Long = System.currentTimeMillis()): String {
     val raw = rawStatus.trim().lowercase().replace('-', '_').replace(' ', '_')
     val labels = detail.trim().lowercase()
     return when {
@@ -227,6 +227,8 @@ internal fun normalizeProviderMatchState(rawStatus: String, detail: String, comp
             labels.contains("full time") || labels.contains("full-time") || labels.contains("fulltime") ||
             labels == "ft" || labels.contains("match finished") || labels.contains("after extra time") ||
             labels.contains("after penalties") -> "post"
+        // A future scheduled kickoff must override a stale/misreported ESPN live flag.
+        kickoffEpoch(startTime).let { it != Long.MAX_VALUE && it > nowMillis } -> "pre"
         raw in setOf("in_progress", "live", "in") -> "in"
         raw in setOf("not_started", "scheduled", "pre") -> "pre"
         raw in setOf("halftime", "half_time", "break") -> "break"
@@ -477,8 +479,8 @@ private fun parseEspnMatches(root: JSONObject): List<LiveMatch> {
         val raw = status.optString("status", status.optString("match_status", "not_started")).lowercase()
         val providerDetail = status.optString("detail")
         val completed = status.optBoolean("completed", false) || status.optBoolean("is_completed", false)
-        val normalizedState = normalizeProviderMatchState(raw, providerDetail, completed)
         val startTime = event.optString("start_time")
+        val normalizedState = normalizeProviderMatchState(raw, providerDetail, completed, startTime)
         // The backend has already normalized ESPN's machine state and period.
         // Do not independently reinterpret or override it in the Android client.
         val state = normalizedState
