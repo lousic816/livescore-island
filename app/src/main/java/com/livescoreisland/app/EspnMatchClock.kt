@@ -58,7 +58,7 @@ internal object EspnMatchClock {
         }
 
         val minute = minuteFromProvider(detail, status.optString("displayClock")
-            .ifBlank { status.optString("display_clock") }, status.optInt("period", 0))
+            .ifBlank { status.optString("display_clock") })
         val label = when {
             name.contains("penalt") || detail.contains("penalt", true) -> "PENALTIES"
             minute != null -> minute
@@ -70,7 +70,7 @@ internal object EspnMatchClock {
     fun failed(lastUpdatedTime: String): EspnClockSnapshot =
         EspnClockSnapshot("unknown", "Last updated $lastUpdatedTime", null, false, stale = true)
 
-    private fun minuteFromProvider(detail: String, clock: String, period: Int): String? {
+    private fun minuteFromProvider(detail: String, clock: String): String? {
         val candidate = detail.trim().removeSuffix("’")
         val valid = validDetail.matchEntire(candidate)
         if (valid != null) {
@@ -84,7 +84,7 @@ internal object EspnMatchClock {
         val parsed = displayClock.matchEntire(clock.trim()) ?: return null
         val inPeriod = parsed.groupValues[1].toIntOrNull() ?: return null
         val seconds = parsed.groupValues[2].toIntOrNull() ?: return null
-        if (seconds !in 0..59 || period !in 1..4) return null
+        if (seconds !in 0..59) return null
         // ESPN's displayClock is already the match clock (e.g. 90:00),
         // not a per-half clock. Never add kickoff/period offsets to it.
         return "${inPeriod}′"
