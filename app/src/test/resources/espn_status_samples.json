@@ -1,12 +1,116 @@
 {
-  "live": {"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"23'","completed":false},"displayClock":"23:18","period":1},
-  "halftime": {"type":{"state":"in","name":"STATUS_HALFTIME","shortDetail":"Half Time","completed":false},"displayClock":"45:00","period":1},
-  "stoppage": {"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+4'","completed":false},"displayClock":"90:00","period":2},
-  "fulltime": {"type":{"state":"post","name":"STATUS_FINAL","shortDetail":"FT","completed":true},"displayClock":"90:00","period":2},
-  "extraTimeFinal": {"type":{"state":"post","name":"STATUS_FINAL_AET","shortDetail":"AET","completed":true},"displayClock":"120:00","period":4},
-  "penaltiesFinal": {"type":{"state":"post","name":"STATUS_FINAL_PEN","shortDetail":"Final/Pens","completed":true},"displayClock":"120:00","period":4},
-  "postponed": {"type":{"state":"post","name":"STATUS_POSTPONED","shortDetail":"Postponed","completed":false},"displayClock":"00:00","period":0},
-  "abandoned": {"type":{"state":"post","name":"STATUS_ABANDONED","shortDetail":"Abandoned","completed":false},"displayClock":"64:12","period":2},
-  "malformedClock": {"type":{"state":"in","name":"STATUS_IN_PROGRESS","shortDetail":"90+445'","completed":false},"displayClock":"90:00","period":2},
-  "failed403": {"httpStatus":403,"body":"Forbidden"}
+  "live": {
+    "type": {
+      "state": "in",
+      "name": "STATUS_IN_PROGRESS",
+      "shortDetail": "23'",
+      "completed": false
+    },
+    "displayClock": "23:18",
+    "period": 1
+  },
+  "halftime": {
+    "type": {
+      "state": "in",
+      "name": "STATUS_HALFTIME",
+      "shortDetail": "Half Time",
+      "completed": false
+    },
+    "displayClock": "45:00",
+    "period": 1
+  },
+  "stoppage": {
+    "type": {
+      "state": "in",
+      "name": "STATUS_IN_PROGRESS",
+      "shortDetail": "90+4'",
+      "completed": false
+    },
+    "displayClock": "90:00",
+    "period": 2
+  },
+  "fulltime": {
+    "type": {
+      "state": "post",
+      "name": "STATUS_FINAL",
+      "shortDetail": "FT",
+      "completed": true
+    },
+    "displayClock": "90:00",
+    "period": 2
+  },
+  "extraTimeFinal": {
+    "type": {
+      "state": "post",
+      "name": "STATUS_FINAL_AET",
+      "shortDetail": "AET",
+      "completed": true
+    },
+    "displayClock": "120:00",
+    "period": 4
+  },
+  "penaltiesFinal": {
+    "type": {
+      "state": "post",
+      "name": "STATUS_FINAL_PEN",
+      "shortDetail": "Final/Pens",
+      "completed": true
+    },
+    "displayClock": "120:00",
+    "period": 4
+  },
+  "postponed": {
+    "type": {
+      "state": "post",
+      "name": "STATUS_POSTPONED",
+      "shortDetail": "Postponed",
+      "completed": false
+    },
+    "displayClock": "00:00",
+    "period": 0
+  },
+  "abandoned": {
+    "type": {
+      "state": "post",
+      "name": "STATUS_ABANDONED",
+      "shortDetail": "Abandoned",
+      "completed": false
+    },
+    "displayClock": "64:12",
+    "period": 2
+  },
+  "malformedClock": {
+    "type": {
+      "state": "in",
+      "name": "STATUS_IN_PROGRESS",
+      "shortDetail": "90+445'",
+      "completed": false
+    },
+    "displayClock": "90:00",
+    "period": 2
+  },
+  "failed403": {
+    "httpStatus": 403,
+    "body": "Forbidden"
+  },
+  "affectedTottenham": {
+    "status_state": "post",
+    "status_name": "STATUS_FULL_TIME",
+    "completed": true,
+    "detail": "FT",
+    "display_clock": "",
+    "period": 0,
+    "home_score": 1,
+    "away_score": 1
+  },
+  "affectedHull": {
+    "status_state": "post",
+    "status_name": "STATUS_FULL_TIME",
+    "completed": true,
+    "detail": "FT",
+    "display_clock": "",
+    "period": 0,
+    "home_score": 0,
+    "away_score": 5
+  }
 }
