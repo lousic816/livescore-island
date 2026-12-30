@@ -14,16 +14,19 @@ function normalize(root){
   const st=c.status||ev.status||{},ty=st.type||{},period=Number(st.period||0),clock=s(st.displayClock),state=s(ty.state||'').toLowerCase(),nm=s(ty.name||ty.description||ty.detail||'').toLowerCase();
   // One canonical ESPN state: terminal flags first, then non-play outcomes,
   // then the actual period. ESPN can keep a human label stale across transitions.
+  const nonPlay=nm.includes('postpon')?'postponed':nm.includes('cancel')?'cancelled':
+   nm.includes('suspend')?'suspended':nm.includes('abandon')?'abandoned':nm.includes('delay')?'delayed':null;
   const completed=ty.completed===true||st.completed===true||ev.status?.type?.completed===true||
    state==='post'||nm.includes('final')||nm.includes('full_time')||nm.includes('full time')||
    nm.includes('after_extra_time')||nm.includes('after_penalties')||nm==='status_final';
-  const status=completed?'finished':
-   nm.includes('postpon')?'postponed':nm.includes('cancel')?'cancelled':nm.includes('delay')?'delayed':
+  const kickoff=Date.parse(s(ev.date));
+  const futureKickoff=Number.isFinite(kickoff)&&kickoff>Date.now();
+  const status=nonPlay|| (completed?'finished':
+   futureKickoff?'not_started':
    state==='pre'?'not_started':
    (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')&&period<2?'halftime':
-   state==='in'&&period>=2?'in_progress':
    state==='in'?'in_progress':
-   (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')?'halftime':'not_started';
+   (nm.includes('halftime')||nm.includes('half-time')||nm==='ht')?'halftime':'not_started');
   const detail=status==='in_progress'?(clock||'LIVE'):status==='halftime'?'HALF-TIME':status==='finished'?'FT':s(ty.shortDetail||ty.detail||(status==='postponed'?'POSTPONED':status==='not_started'?'Scheduled':'Scheduled'));
   const lg=ev.league||root.leagues?.[0]||{},code=s(lg.abbreviation||'all');
   out.push({provider:'ESPN',espn_id:s(ev.id),sport_event:{id:`espn:${s(ev.id)}`,start_time:s(ev.date),sport_event_context:{competition:{id:`espn:${code}`,name:s(lg.name||'ESPN SOCCER'),logo:s(lg.logo||lg.logos?.[0]?.href)}},competitors:[{qualifier:'home',name:s(h.team?.displayName||h.team?.name||'Home'),id:s(h.team?.id),logo:s(h.team?.logo||h.team?.logos?.[0]?.href)},{qualifier:'away',name:s(a.team?.displayName||a.team?.name||'Away'),id:s(a.team?.id),logo:s(a.team?.logo||a.team?.logos?.[0]?.href)}]},sport_event_status:{status,match_status:status,home_score:Number(h.score||0),away_score:Number(a.score||0),clock:{played:clock},period,detail},_espn:{league:code,id:s(ev.id)}});
